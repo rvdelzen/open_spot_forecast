@@ -36,6 +36,8 @@ from .const import (
     CONF_PRICE_SOURCE,
     CONF_PRICE_TYPE,
     CONF_REGION,
+    CONF_RETRAIN_HOUR,
+    CONF_RETRAIN_INTERVAL,
     CONF_SOLAR_FORECAST_SENSOR,
     CONF_SOLAR_POWER_SENSOR,
     CONF_SPOT_PRICE_SENSOR,
@@ -60,6 +62,8 @@ from .const import (
     DEFAULT_PRICE_SOURCE,
     DEFAULT_PRICE_TYPE,
     DEFAULT_REGION,
+    DEFAULT_RETRAIN_HOUR,
+    DEFAULT_RETRAIN_INTERVAL,
     DEFAULT_SPOT_PRICE_SENSOR,
     DEFAULT_SPOT_PRICE_TOMORROW_SENSOR,
     DEFAULT_SURCHARGE,
@@ -72,6 +76,7 @@ from .const import (
     PRICE_SOURCES,
     PRICE_TYPES,
     REGIONS,
+    RETRAIN_INTERVALS,
     STROMLIGNING_REGIONS,
     TRAINING_DAYS_OPTIONS,
 )
@@ -124,6 +129,34 @@ def normalize_training_days(user_input: dict[str, Any]) -> dict[str, Any]:
     """Store the picked training window as an int, as before the selector."""
     if CONF_TRAINING_DAYS in user_input:
         user_input[CONF_TRAINING_DAYS] = int(user_input[CONF_TRAINING_DAYS])
+    return user_input
+
+
+def retrain_interval_selector() -> SelectSelector:
+    """Return the retrain-interval picker (see docs/retrain_schedule.md)."""
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=list(RETRAIN_INTERVALS),
+            mode=SelectSelectorMode.LIST,
+            translation_key=CONF_RETRAIN_INTERVAL,
+        )
+    )
+
+
+def retrain_hour_selector() -> SelectSelector:
+    """Return the retrain-hour picker: the local hours 0-23, as strings."""
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[str(hour) for hour in range(24)],
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+def normalize_retrain_hour(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Store the picked retrain hour as an int."""
+    if CONF_RETRAIN_HOUR in user_input:
+        user_input[CONF_RETRAIN_HOUR] = int(user_input[CONF_RETRAIN_HOUR])
     return user_input
 
 
@@ -354,7 +387,7 @@ class OpenSpotForecastOptionsFlow(config_entries.OptionsFlow):
                     user_input.setdefault(key, None)
             return self.async_create_entry(
                 title=self.config_entry.data.get(CONF_REGION, DEFAULT_REGION),
-                data=normalize_training_days(user_input),
+                data=normalize_retrain_hour(normalize_training_days(user_input)),
             )
 
         # Build the form with entity selectors
@@ -419,6 +452,22 @@ class OpenSpotForecastOptionsFlow(config_entries.OptionsFlow):
                         )
                     ),
                 ): training_days_selector(),
+                # When the price model is retrained; otherwise forecasts only
+                # predict with the saved model (docs/retrain_schedule.md)
+                vol.Optional(
+                    CONF_RETRAIN_INTERVAL,
+                    default=self.config_entry.options.get(
+                        CONF_RETRAIN_INTERVAL, DEFAULT_RETRAIN_INTERVAL
+                    ),
+                ): retrain_interval_selector(),
+                vol.Optional(
+                    CONF_RETRAIN_HOUR,
+                    default=str(
+                        self.config_entry.options.get(
+                            CONF_RETRAIN_HOUR, DEFAULT_RETRAIN_HOUR
+                        )
+                    ),
+                ): retrain_hour_selector(),
                 # Two-stage cross-border model (#29), for regions with neighbours
                 **(
                     {

@@ -27,6 +27,7 @@ from .loop_friendly import loop_friendly
 from .models import ModelMixin, create_price_model
 from .numpy_models import NumpyRandomForest
 from .outages import OutageIndex, outage_source_kind
+from .retrain_schedule import RetrainSchedule
 from .retraining import RetrainMixin
 from .storage import LearningStorage
 from .training_info import TrainingInfoMixin
@@ -56,6 +57,7 @@ class SpotPricePredictor(
         tz_name: str = "Europe/Copenhagen",
         training_days: int = DEFAULT_TRAINING_DAYS,
         cross_border: bool = False,
+        retrain_schedule: RetrainSchedule | None = None,
     ):
         """Initialize the predictor.
 
@@ -66,6 +68,8 @@ class SpotPricePredictor(
             training_days: Days of price history the model trains on (#24).
             cross_border: Use the two-stage cross-border model (#29), for a
                 region with ``NEIGHBOURS``.
+            retrain_schedule: When the model is retrained (default: monthly
+                at 03:00 local, see ``retrain_schedule.py``).
         """
         self.hass = hass
         self.region = region
@@ -101,6 +105,7 @@ class SpotPricePredictor(
         # Retrain tracking (see retraining.py): retrain when training inputs
         # changed after last_trained_at
         self.last_trained_at: datetime | None = None
+        self.retrain_schedule = retrain_schedule or RetrainSchedule()
         self._prices_updated_at: datetime | None = None
 
         # Holdout error of the last successful training (see
@@ -246,18 +251,24 @@ class SpotPricePredictor(
                 self.is_trained,
             )
 
-            # Retrain only if the model is missing or its inputs changed
+            # Train only when there is no usable model or the schedule says so;
+            # every other run predicts with the saved model
             if len(known_prices(historical_prices)) > 24:
                 self.record_training_prices(historical_prices)
-                if self.needs_retraining():
+                if (reason := self.retrain_reason()) is not None:
                     _LOGGER.info(
-                        "Training ML models (data updated %s, last trained %s)",
+                        "Training ML models (%s; data updated %s, last trained %s)",
+                        reason,
                         self.last_data_update,
                         self.last_trained_at,
                     )
                     self.retrain()
                 else:
-                    _LOGGER.debug("No new training data since %s", self.last_trained_at)
+                    _LOGGER.debug(
+                        "Predicting with the model trained %s; next retrain %s",
+                        self.last_trained_at,
+                        self.next_scheduled_retrain(),
+                    )
 
             # Generate predictions
             if self.is_trained:

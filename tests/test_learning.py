@@ -25,6 +25,8 @@ async def test_load_learning_data_makes_no_network_calls():
         }
     )
     predictor.storage.count_predictions = Mock(return_value=0)
+    # The saved model file is read in an executor job (retraining.py)
+    predictor.restore_saved_model = AsyncMock()
 
     await predictor._load_learning_data()
 

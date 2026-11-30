@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pytest
 
-from custom_components.open_spot_forecast.const import NEIGHBOURS
+from custom_components.open_spot_forecast.const import NEIGHBOURS, RETRAIN_EVERY_RUN
 from custom_components.open_spot_forecast.ml.cross_border import (
     MIN_STAGE1_ROWS,
     STAGE1_FOLDS,
@@ -26,6 +26,7 @@ from custom_components.open_spot_forecast.ml.cross_border import (
 from custom_components.open_spot_forecast.ml.features import FEATURE_NAMES
 from custom_components.open_spot_forecast.ml.gbm import NumpyGradientBoosting
 from custom_components.open_spot_forecast.ml.predictor import SpotPricePredictor
+from custom_components.open_spot_forecast.ml.retrain_schedule import RetrainSchedule
 from custom_components.open_spot_forecast.ml.series_storage import (
     OPENMETEO_WEATHER,
     neighbour_prices,
@@ -392,7 +393,8 @@ def test_predictions_use_the_stage_1_forecasts(two_stage: SpotPricePredictor) ->
 
 
 def test_new_neighbour_data_triggers_a_retrain(two_stage: SpotPricePredictor) -> None:
-    """Stage 2 retrains when any stage-1 input changes (#31)."""
+    """With the legacy every-run schedule, stage 2 retrains when any stage-1 input changes (#31)."""
+    two_stage.retrain_schedule = RetrainSchedule(interval=RETRAIN_EVERY_RUN)
     two_stage.retrain()
     assert two_stage.needs_retraining() is False
 
@@ -437,3 +439,25 @@ def test_a_rejected_retrain_keeps_the_stage_1_models(
     assert all(kept[zone] is stage1[zone] for zone in stage1)
     assert fit_seconds is not None
     assert cross.fit_seconds == pytest.approx(fit_seconds)
+
+
+def test_the_saved_model_restores_the_stage_1_models(
+    two_stage: SpotPricePredictor, tmp_path: Path
+) -> None:
+    """A restart predicts with the saved stage-1 models, without a retrain."""
+    _store_neighbour(two_stage.storage, "DE", _starts())
+    two_stage.retrain()
+    two_stage.save_model_file()
+    features = two_stage._combine_features(two_stage._generate_time_features(1, 15), {})
+    expected = two_stage._model_inputs(features)
+
+    restarted = _predictor(tmp_path, cross_border=True, training_days=30)
+    try:
+        restarted.price_history = two_stage.price_history
+        assert restarted.load_model_file(None) is True
+        assert restarted.retrain_reason() is None
+        assert restarted.cross_border is not None
+        assert restarted.cross_border.snapshot()["DE"].is_fitted
+        np.testing.assert_allclose(restarted._model_inputs(features), expected)
+    finally:
+        restarted.storage.close()

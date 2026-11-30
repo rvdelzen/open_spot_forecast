@@ -31,6 +31,7 @@ from .const import (
     STARTUP,
 )
 from .ml.predictor import SpotPricePredictor
+from .ml.retrain_schedule import RetrainSchedule
 from .ml.storage import LearningStorage
 from .price_source import PriceSettings
 from .sensor_entities import SensorEntities
@@ -91,6 +92,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Initialize ML predictor
     ml_predictor = None
+    retrain_schedule = RetrainSchedule.from_options(entry.options, entry.data)
     if enable_ml:
         tz_name = str(REGIONS.get(region, {}).get("tz", "Europe/Copenhagen"))
         training_days = int(
@@ -101,7 +103,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         cross_border = bool(entry.options.get(CONF_CROSS_BORDER, DEFAULT_CROSS_BORDER))
         ml_predictor = SpotPricePredictor(
-            hass, region, tz_name, training_days, cross_border
+            hass, region, tz_name, training_days, cross_border, retrain_schedule
         )
         # Load learning data asynchronously
         await ml_predictor._load_learning_data()
@@ -168,6 +170,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         listeners.append(
             async_track_time_change(
                 hass, updater.update_forecasts, hour="/6", minute=10, second=0
+            )
+        )
+
+    # The scheduled retrain (default 03:10 local, monthly): a forecast run in
+    # the retrain hour that trains when the schedule says so. The 6-hourly
+    # run already covers hours 0, 6, 12 and 18.
+    if enable_ml and retrain_schedule.hour % 6 != 0 and not retrain_schedule.every_run:
+        listeners.append(
+            async_track_time_change(
+                hass,
+                updater.update_forecasts,
+                hour=retrain_schedule.hour,
+                minute=10,
+                second=0,
             )
         )
 

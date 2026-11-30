@@ -659,6 +659,7 @@ class LearningMixin(PredictorBase):
             self._solar_scale_samples = data.get("solar_scale_samples", 0)
             self._restore_holdout_metrics(data)
             self._restore_training_info(data)
+            await self.restore_saved_model(data)
             if any(key in data for key in OBSOLETE_HPO_META_KEYS):
                 await self._forget_tuned_hyperparameters()
 

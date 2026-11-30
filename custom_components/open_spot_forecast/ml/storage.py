@@ -120,6 +120,8 @@ class LearningStorage(
 
         self.db_path = storage_dir / f"open_spot_forecast_{region}_learning.db"
         self._json_path = storage_dir / f"open_spot_forecast_{region}_learning.json"
+        # The trained models (model_storage.py)
+        self.model_path = storage_dir / f"open_spot_forecast_{region}_model.npz"
 
         # Ensure schema exists on first access
         self._ensure_conn()
@@ -502,6 +504,8 @@ class LearningStorage(
                 self._create_schema(conn)
                 conn.commit()
                 self._saved_price_days = {}
+                # The saved models were trained on the data just deleted
+                self.model_path.unlink(missing_ok=True)
             except Exception:
                 conn.rollback()
                 _LOGGER.exception("Failed to clear learning data — rolled back")

@@ -21,6 +21,7 @@ from homeassistant.core import HomeAssistant
 from ..const import BIAS_FALLBACK_BUCKET
 from .gbm import NumpyGradientBoosting
 from .numpy_models import NumpyRandomForest
+from .retrain_schedule import RetrainSchedule
 from .storage import LearningStorage
 
 if TYPE_CHECKING:
@@ -50,6 +51,7 @@ class PredictorBase:
     is_trained: bool
     training_samples: int
     last_trained_at: datetime | None
+    retrain_schedule: RetrainSchedule
     _prices_updated_at: datetime | None
     # Last successful training's holdout error (None before one)
     holdout_mae: float | None
@@ -181,4 +183,13 @@ class PredictorBase:
         raise NotImplementedError
 
     def training_info(self) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def model_options(self) -> dict[str, Any]:
+        raise NotImplementedError
+
+    async def restore_saved_model(self, data: dict[str, Any]) -> None:
+        raise NotImplementedError
+
+    def next_scheduled_retrain(self, now: datetime | None = None) -> datetime | None:
         raise NotImplementedError

@@ -16,10 +16,12 @@ from custom_components.open_spot_forecast.const import (
     CONF_ENABLE_ML_PREDICTION,
     CONF_REGION,
     CONF_TEMPERATURE_SENSOR,
+    RETRAIN_EVERY_RUN,
 )
 from custom_components.open_spot_forecast.ml.gbm import NumpyGradientBoosting
 from custom_components.open_spot_forecast.ml.models import create_price_model
 from custom_components.open_spot_forecast.ml.predictor import SpotPricePredictor
+from custom_components.open_spot_forecast.ml.retrain_schedule import RetrainSchedule
 from custom_components.open_spot_forecast.ml.series_storage import (
     NORDPOOL_PROGNOSES,
     OPENMETEO_WEATHER,
@@ -63,7 +65,12 @@ def _make_hass(tmp_path: Path) -> Mock:
 def predictor(tmp_path: Path) -> Iterator[SpotPricePredictor]:
     """Predictor with real SQLite storage, a tiny model and a fake clock."""
     with patch("homeassistant.util.dt.utcnow", new=_Clock()):
-        predictor = SpotPricePredictor(_make_hass(tmp_path), "DK1")
+        # The legacy schedule: retrain whenever the training inputs changed
+        predictor = SpotPricePredictor(
+            _make_hass(tmp_path),
+            "DK1",
+            retrain_schedule=RetrainSchedule(interval=RETRAIN_EVERY_RUN),
+        )
         predictor.price_model = NumpyGradientBoosting(n_estimators=2)
         yield predictor
         predictor.storage.close()
@@ -358,8 +365,12 @@ async def test_tomorrow_prices_arrival_refreshes_forecast(tmp_path: Path) -> Non
         assert await async_setup_entry(hass, entry) is True
         assert ml_predictor.predict.call_count == 1
         # An entry that never saved the option gets the cross-border model (#122)
-        _hass, _region, _tz, _days, cross_border = predictor_cls.call_args.args
+        _hass, _region, _tz, _days, cross_border, schedule = (
+            predictor_cls.call_args.args
+        )
         assert cross_border is True
+        # ... and the default retrain schedule: monthly at 03:00 local
+        assert (schedule.interval, schedule.hour) == ("monthly", 3)
 
         # The history backfill starts in the background at setup (#32)
         _hass_arg, backfill, name = entry.async_create_background_task.call_args.args
