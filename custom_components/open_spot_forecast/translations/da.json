@@ -77,6 +77,8 @@
           "vat": "Moms",
           "precision": "Decimal Præcision",
           "training_days": "Træningsdage (prishistorik, som modellen lærer af)",
+          "retrain_interval": "Gentræningsinterval (hvor ofte prismodellen gentrænes)",
+          "retrain_hour": "Gentræningstime (lokal tid, 0-23)",
           "cross_border": "Grænseoverskridende model (nabozonernes priser)",
           "entsoe_api_key": "ENTSO-E API-nøgle (valgfri)",
           "surcharge": "Tillæg pr. enhed (lægges til før moms)",
@@ -88,6 +90,8 @@
           "external_forecast_sensors": "Eksterne prognosesensorer (gemmes og vurderes ved siden af ML-prognosen)"
         },
         "data_description": {
+          "retrain_interval": "Hvor ofte prismodellen gentrænes, i gentræningstimen. Alle andre prognosekørsler (hver 6. time, nye priser for i morgen, genstart) bruger kun den gemte model. 'Hver prognosekørsel' er den gamle adfærd: gentræn, hver gang træningsdata er ændret (omkring 100 s CPU på en Home Assistant Green). Modellen gentrænes også med det samme, når der ikke er en brugbar gemt model, eller når træningsvinduet eller grænseoverskridende-valget er ændret. Træder i kraft, når integrationen genindlæses.",
+          "retrain_hour": "Lokal time (0-23) for den planlagte gentræning; standard 3 gentræner om natten. Træder i kraft, når integrationen genindlæses.",
           "entsoe_api_key": "Sikkerhedstoken fra ENTSO-E Transparency Platform. Giver modellen ENTSO-E's ugeprognose for elforbruget og bruges som reserve, når energy-charts.info ikke har priser. Gemmes i konfigurationen og logges aldrig.",
           "surcharge": "Fast beløb i din valuta pr. prisenhed, der lægges til prisen før moms: total = (pris + tillæg) × (1 + moms). Gælder alle priser, også Strømlignings: dens forbrugerpris indeholder allerede leverandørens tillæg, så behold 0 der. Træder i kraft, når integrationen genindlæses.",
           "hourly_average": "Vis gennemsnittet af hver times fire 15-minutters priser, til aftaler der afregnes pr. time. Træder i kraft, når integrationen genindlæses.",
@@ -156,6 +160,14 @@
       "options": {
         "stromligning": "Stromligning-sensorer (DK1/DK2)",
         "dayahead": "Day-ahead-pris (energy-charts.info, ENTSO-E som reserve)"
+      }
+    },
+    "retrain_interval": {
+      "options": {
+        "every_run": "Hver prognosekørsel (gammel adfærd)",
+        "daily": "Dagligt",
+        "weekly": "Ugentligt",
+        "monthly": "Månedligt (standard)"
       }
     },
     "attribute_format": {

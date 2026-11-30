@@ -140,6 +140,13 @@ go through the same pair (#130).
 - Auto-checkpoint after bulk prediction storage
 - Clean shutdown via `PRAGMA wal_checkpoint(TRUNCATE)` before close
 
+## Saved model
+
+The trained models are not in SQLite: after each promoted training
+`.storage/open_spot_forecast_<region>_model.npz` is written (atomically,
+numeric arrays only, no pickle; `ml/model_storage.py`). `meta` keeps
+`last_trained_at`. See [retrain_schedule.md](retrain_schedule.md).
+
 ## Schema Migrations
 
 Auto-migration runs at startup (no user intervention):

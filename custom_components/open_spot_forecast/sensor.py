@@ -746,6 +746,14 @@ class LearningMetricsSensor(ModelAttributionMixin, SensorEntity):
             attrs["stage1_seconds"] = metrics.get("stage1_seconds")
             attrs["model_options"] = metrics.get("model_options")
             attrs["model_options_since"] = metrics.get("model_options_since")
+            # The retrain schedule: when trained, when next (None: every run)
+            for key in (
+                "last_trained_at",
+                "retrain_interval",
+                "retrain_hour",
+                "next_scheduled_retrain",
+            ):
+                attrs[key] = metrics.get(key)
             # The latest retrain that kept the live model (#275)
             for key in REJECTION_META_KEYS:
                 attrs[key] = metrics.get(key)

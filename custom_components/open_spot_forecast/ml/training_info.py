@@ -159,9 +159,14 @@ class TrainingInfoMixin(PredictorBase):
         successful training (and the latter without the cross-border
         model); ``model_options_since`` is None before the first one. The
         ``last_retrain_rejected_*`` values are None before a rejection.
+        ``last_trained_at`` (UTC) and ``next_scheduled_retrain`` (local; None
+        with the ``every_run`` interval) show the retrain schedule
+        (``retrain_interval``, ``retrain_hour``).
         """
         since: datetime | None = self.model_options_since
         rejected_at = self.last_retrain_rejected_at
+        trained_at = self.last_trained_at
+        next_retrain = self.next_scheduled_retrain()
         return {
             "last_retrain_rejected_at": rejected_at.isoformat()
             if rejected_at
@@ -172,4 +177,10 @@ class TrainingInfoMixin(PredictorBase):
             "stage1_seconds": self.stage1_seconds,
             "model_options": self.model_options(),
             "model_options_since": since.isoformat() if since else None,
+            "last_trained_at": trained_at.isoformat() if trained_at else None,
+            "retrain_interval": self.retrain_schedule.interval,
+            "retrain_hour": self.retrain_schedule.hour,
+            "next_scheduled_retrain": next_retrain.isoformat()
+            if next_retrain
+            else None,
         }
