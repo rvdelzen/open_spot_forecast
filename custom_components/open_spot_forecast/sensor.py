@@ -46,6 +46,7 @@ from .forecast_attributes import (
     fit_compact,
     forecast_freshness,
 )
+from .ml.loop_friendly import loop_friendly
 from .ml.training_info import REJECTION_META_KEYS
 from .predbat_sensor import build_predbat_sensors
 from .price_output import HOUR_MINUTES, PriceOutput
@@ -486,7 +487,7 @@ class MLPredictionSensor(ModelAttributionMixin, SensorEntity):
 
         Runs in an executor job; it only reads ``api_data``.
         """
-        with self._build_lock:
+        with loop_friendly(), self._build_lock:
             return self._state_value(now), self._state_attributes(now)
 
     def _cached_forecast(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
