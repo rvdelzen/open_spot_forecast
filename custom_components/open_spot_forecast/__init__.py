@@ -30,6 +30,7 @@ from .const import (
     REGIONS,
     STARTUP,
 )
+from .ml.loop_friendly import async_add_loop_friendly_job
 from .ml.predictor import SpotPricePredictor
 from .ml.retrain_schedule import RetrainSchedule
 from .ml.storage import LearningStorage
@@ -107,18 +108,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         # Load learning data asynchronously
         await ml_predictor._load_learning_data()
-        await hass.async_add_executor_job(ml_predictor.refresh_lead_time_accuracy)
-        await hass.async_add_executor_job(ml_predictor.refresh_evaluation)
-        await hass.async_add_executor_job(ml_predictor.refresh_day_ahead_predictions)
-        await hass.async_add_executor_job(ml_predictor.refresh_external_accuracy)
+        await async_add_loop_friendly_job(hass, ml_predictor.refresh_lead_time_accuracy)
+        await async_add_loop_friendly_job(hass, ml_predictor.refresh_evaluation)
+        await async_add_loop_friendly_job(
+            hass, ml_predictor.refresh_day_ahead_predictions
+        )
+        await async_add_loop_friendly_job(hass, ml_predictor.refresh_external_accuracy)
 
     # The day-ahead prices are stored in the learning database, which exists
     # without the ML model too
     storage: LearningStorage | None = ml_predictor.storage if ml_predictor else None
     own_storage = None
     if storage is None and price_settings.dayahead:
-        own_storage = storage = await hass.async_add_executor_job(
-            LearningStorage, hass, region
+        own_storage = storage = await async_add_loop_friendly_job(
+            hass, LearningStorage, hass, region
         )
 
     # Store API data
@@ -221,10 +224,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Close persistent SQLite connections
         ml_predictor = api_data.get("ml_predictor")
         if ml_predictor is not None:
-            await hass.async_add_executor_job(ml_predictor.storage.close)
+            await async_add_loop_friendly_job(hass, ml_predictor.storage.close)
         price_storage = api_data.get("price_storage")
         if price_storage is not None:
-            await hass.async_add_executor_job(price_storage.close)
+            await async_add_loop_friendly_job(hass, price_storage.close)
 
     return unload_ok
 

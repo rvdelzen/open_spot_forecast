@@ -343,7 +343,8 @@ async def test_prediction_and_its_feature_rows_run_in_the_executor(
     in_executor: list[Callable[..., Any]] = []
 
     async def record(func: Callable[..., Any], *args: Any) -> Any:
-        in_executor.append(func)
+        # The loop-friendly wrapper's first argument is the real job
+        in_executor.append(args[0])
         return func(*args)
 
     with (

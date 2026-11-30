@@ -21,8 +21,11 @@ compute, so results are identical; it costs the job nothing measurable.
 import logging
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from typing import Any
+
+from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,3 +89,22 @@ def loop_friendly() -> Iterator[None]:
         yield
     finally:
         _SWITCH_INTERVAL.exit()
+
+
+def _run_loop_friendly[T](target: Callable[..., T], *args: Any) -> T:
+    """Run ``target(*args)`` with the switch interval lowered (executor thread)."""
+    with loop_friendly():
+        return target(*args)
+
+
+async def async_add_loop_friendly_job[T](
+    hass: HomeAssistant, target: Callable[..., T], *args: Any
+) -> T:
+    """Run ``target(*args)`` in the executor without starving the event loop.
+
+    A drop-in for ``hass.async_add_executor_job`` (which it calls): every
+    executor job that runs Python code holds the GIL and makes the loop wait
+    up to a full switch interval after each of its syscalls, not only the
+    heavy ones, so all of them run inside ``loop_friendly()``.
+    """
+    return await hass.async_add_executor_job(_run_loop_friendly, target, *args)

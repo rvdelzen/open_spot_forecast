@@ -29,6 +29,7 @@ from ..price_series import same_prices
 from .base import PredictorBase
 from .features import FEATURE_NAMES
 from .gbm import NumpyGradientBoosting
+from .loop_friendly import async_add_loop_friendly_job
 from .model_storage import load_model_file, save_model_file
 
 _LOGGER = logging.getLogger(__name__)
@@ -225,7 +226,9 @@ class RetrainMixin(PredictorBase):
                 training time stored by ``retrain``.
         """
         stored = dt_util.parse_datetime(str(data.get("last_trained_at", "")))
-        loaded = await self.hass.async_add_executor_job(self.load_model_file, stored)
+        loaded = await async_add_loop_friendly_job(
+            self.hass, self.load_model_file, stored
+        )
         if loaded:
             _LOGGER.info(
                 "Restored the saved price model (trained %s); next retrain %s",

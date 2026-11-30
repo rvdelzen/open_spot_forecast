@@ -44,6 +44,7 @@ from .const import (
     UPDATE_SIGNAL_FORECAST,
 )
 from .forecast_attributes import fit_entries
+from .ml.loop_friendly import async_add_loop_friendly_job
 from .price_output import PriceOutput
 from .spot_prices import known_until, with_known_prices
 from .tariffs import TariffSchedule
@@ -174,7 +175,7 @@ class PredbatSeries:
             hass: Home Assistant.
         """
         async with self._lock:
-            await hass.async_add_executor_job(self.days, dt_util.utcnow())
+            await async_add_loop_friendly_job(hass, self.days, dt_util.utcnow())
 
     def days(self, now: datetime) -> RateDays:
         """Return the series split at local midnight, built once per input.

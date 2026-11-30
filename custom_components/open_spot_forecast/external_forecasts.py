@@ -24,6 +24,7 @@ from datetime import datetime
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .ml.loop_friendly import async_add_loop_friendly_job
 from .ml.predictor import SpotPricePredictor
 from .price_output import PriceOutput
 from .sensor_reader import SensorReader
@@ -103,6 +104,6 @@ async def async_record_external_forecasts(
         {entity_id: len(rows) for entity_id, rows in forecasts.items()},
     )
     if forecasts:
-        await hass.async_add_executor_job(
-            ml_predictor.store_external_forecasts, forecasts
+        await async_add_loop_friendly_job(
+            hass, ml_predictor.store_external_forecasts, forecasts
         )

@@ -202,7 +202,7 @@ async def test_every_forecast_run_reloads_the_cache() -> None:
         await updater.run_forecast()
 
     jobs = [
-        call.args[0] for call in updater.hass.async_add_executor_job.await_args_list
+        call.args[1] for call in updater.hass.async_add_executor_job.await_args_list
     ]
     assert jobs == [predictor.predict, predictor.refresh_day_ahead_predictions]
 

@@ -16,6 +16,7 @@ from .base import PredictorBase
 from .bias import RAW_ERRORS_KEY, add_raw_errors
 from .features import build_feature_row
 from .gas_price import GAS_LOOKBACK_DAYS, GasPriceIndex
+from .loop_friendly import async_add_loop_friendly_job
 from .models import OBSOLETE_HPO_META_KEYS
 from .series_storage import ENTSOE_LOAD, GAS_PRICES, OPENMETEO_WEATHER
 from .training_inputs import TrainingInputs
@@ -633,8 +634,8 @@ class LearningMixin(PredictorBase):
         """
         _LOGGER.info("Dropping stored tuned hyperparameters; using the defaults")
         try:
-            await self.hass.async_add_executor_job(
-                self.storage.delete_meta_keys, OBSOLETE_HPO_META_KEYS
+            await async_add_loop_friendly_job(
+                self.hass, self.storage.delete_meta_keys, OBSOLETE_HPO_META_KEYS
             )
         except Exception as err:
             _LOGGER.warning("Could not delete the tuned hyperparameters: %s", err)
@@ -691,7 +692,9 @@ class LearningMixin(PredictorBase):
                     pending,
                     len(self.price_history),
                 )
-                learned = await self.hass.async_add_executor_job(self.catch_up_learning)
+                learned = await async_add_loop_friendly_job(
+                    self.hass, self.catch_up_learning
+                )
                 if learned > 0:
                     _LOGGER.info(
                         "Catch-up replay complete: %d predictions learned, saving",

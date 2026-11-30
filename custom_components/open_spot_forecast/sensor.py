@@ -46,7 +46,7 @@ from .forecast_attributes import (
     fit_compact,
     forecast_freshness,
 )
-from .ml.loop_friendly import loop_friendly
+from .ml.loop_friendly import async_add_loop_friendly_job, loop_friendly
 from .ml.training_info import REJECTION_META_KEYS
 from .predbat_sensor import build_predbat_sensors
 from .price_output import HOUR_MINUTES, PriceOutput
@@ -478,8 +478,8 @@ class MLPredictionSensor(ModelAttributionMixin, SensorEntity):
         them blocked the event loop. Home Assistant calls this before every
         write of the polled entity; the properties return what it stored.
         """
-        self._state = await self.hass.async_add_executor_job(
-            self._build_state, dt_util.utcnow()
+        self._state = await async_add_loop_friendly_job(
+            self.hass, self._build_state, dt_util.utcnow()
         )
 
     def _build_state(self, now: datetime) -> tuple[float | None, dict[str, Any]]:

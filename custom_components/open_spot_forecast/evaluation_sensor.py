@@ -34,6 +34,7 @@ from .const import (
     EVALUATION_WINDOW_HOURS,
     UPDATE_SIGNAL,
 )
+from .ml.loop_friendly import async_add_loop_friendly_job
 from .price_output import PriceOutput
 from .tariffs import TariffSchedule
 from .time_slots import SLOT_MINUTES, parse_utc
@@ -111,7 +112,7 @@ class ForecastEvaluationSensor(ModelAttributionMixin, SensorEntity):
 
     async def _async_refresh(self) -> None:
         """Build the window off the event loop, then write the state (#295)."""
-        await self.hass.async_add_executor_job(self._window)
+        await async_add_loop_friendly_job(self.hass, self._window)
         self.async_write_ha_state()
 
     def _parsed(self) -> _Parsed:

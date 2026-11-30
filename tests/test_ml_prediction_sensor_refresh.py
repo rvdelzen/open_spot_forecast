@@ -60,7 +60,7 @@ async def test_the_state_is_built_in_an_executor_job() -> None:
 
     executor.assert_awaited_once()
     assert executor.await_args is not None
-    assert executor.await_args.args == (sensor._build_state, NOW)
+    assert executor.await_args.args[1:] == (sensor._build_state, NOW)
     assert sensor.native_value == pytest.approx(OUTPUT.convert(0.5))
     assert sensor.extra_state_attributes["total_predictions"] == SLOTS
 

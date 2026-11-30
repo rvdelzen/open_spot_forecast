@@ -28,6 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_ENTSOE_API_KEY, DOMAIN
 from .forecast_attributes import forecast_freshness
+from .ml.loop_friendly import async_add_loop_friendly_job
 
 # Config entry keys whose values never leave the installation
 TO_REDACT = {CONF_ENTSOE_API_KEY}
@@ -77,7 +78,9 @@ async def async_get_config_entry_diagnostics(
     ml_predictor = api_data.get("ml_predictor")
     storage = ml_predictor.storage if ml_predictor else api_data.get("price_storage")
     row_counts: dict[str, int] = (
-        await hass.async_add_executor_job(storage.table_row_counts) if storage else {}
+        await async_add_loop_friendly_job(hass, storage.table_row_counts)
+        if storage
+        else {}
     )
     health = api_data.get("source_health")
     diagnostics = {

@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, Mock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -240,6 +240,7 @@ async def test_each_sensor_is_stored_under_its_entity_id() -> None:
 
     hass, _, predictor = await _record((STROMLIGNING, EDS, "sensor.gone"), forecasts)
     hass.async_add_executor_job.assert_awaited_once_with(
+        ANY,
         predictor.store_external_forecasts,
         {
             STROMLIGNING: [
@@ -253,6 +254,7 @@ async def test_each_sensor_is_stored_under_its_entity_id() -> None:
     # The model's predictions start where the confirmed prices end; so do these
     hass, _, predictor = await _record((STROMLIGNING, EDS), forecasts, known_end)
     hass.async_add_executor_job.assert_awaited_once_with(
+        ANY,
         predictor.store_external_forecasts,
         {
             STROMLIGNING: [

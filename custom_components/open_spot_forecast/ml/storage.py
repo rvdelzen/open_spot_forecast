@@ -28,6 +28,7 @@ from .evaluation_storage import EvaluationStorageMixin
 from .external_storage import EXTERNAL_SCHEMA_SQL, ExternalForecastStorageMixin
 from .history_storage import HistoryStorageMixin
 from .interval_storage import INTERVAL_SCHEMA_SQL, IntervalStorageMixin
+from .loop_friendly import async_add_loop_friendly_job
 from .outage_storage import UMM_SCHEMA_SQL, OutageStorageMixin
 from .prediction_storage import PredictionStorageMixin
 from .price_storage import migrate_price_history_to_rows
@@ -516,7 +517,7 @@ class LearningStorage(
     async def async_clear_all(self) -> bool:
         """Async wrapper for clear_all. Returns True on success."""
         try:
-            await self.hass.async_add_executor_job(self.clear_all)
+            await async_add_loop_friendly_job(self.hass, self.clear_all)
             return True
         except Exception as err:
             _LOGGER.error("Failed to clear learning data: %s", err)

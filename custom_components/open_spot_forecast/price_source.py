@@ -39,6 +39,7 @@ from .const import (
     DEFAULT_VAT,
     PRICE_SOURCE_DAYAHEAD,
 )
+from .ml.loop_friendly import async_add_loop_friendly_job
 from .price_output import PriceOutput
 from .spot_prices import dayahead_prices_by_day, dayahead_spot_data
 from .time_slots import local_midnight
@@ -99,6 +100,7 @@ class DayAheadPrices:
         settings: PriceSettings,
     ) -> None:
         """Initialize the price path for a region; nothing is fetched yet."""
+        self.hass = hass
         self.source = DayAheadPriceSource(
             hass, storage, region, settings.entsoe_api_key
         )
@@ -121,7 +123,10 @@ class DayAheadPrices:
         await self.source.async_update(start, end)
         await self.rates.async_update(today, today)
         rows = await self.source.async_load(start, end)
-        return dayahead_spot_data(rows, self.rates.rate, today)
+        # Walks every stored row: off the event loop
+        return await async_add_loop_friendly_job(
+            self.hass, dayahead_spot_data, rows, self.rates.rate, today
+        )
 
     async def async_history(
         self, first: date, today: date
@@ -137,7 +142,10 @@ class DayAheadPrices:
         await self.source.async_update(start, end)
         await self.rates.async_update(first, today)
         rows = await self.source.async_load(start, end)
-        return dayahead_prices_by_day(rows, self.rates.rate)
+        # Walks the whole training window's rows: off the event loop
+        return await async_add_loop_friendly_job(
+            self.hass, dayahead_prices_by_day, rows, self.rates.rate
+        )
 
     async def async_prune(self, before: datetime) -> int:
         """Delete stored prices older than ``before``."""

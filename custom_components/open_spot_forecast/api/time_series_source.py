@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from ..ml.loop_friendly import async_add_loop_friendly_job
 from ..time_series import (
     SourceState,
     TimeRange,
@@ -207,8 +208,8 @@ class TimeSeriesSource(ABC):
             attempted.append((chunk_start, chunk_end))
             if not rows:
                 continue
-            upserted: bool = await self.hass.async_add_executor_job(
-                self.storage.upsert_series, self.spec, rows
+            upserted: bool = await async_add_loop_friendly_job(
+                self.hass, self.storage.upsert_series, self.spec, rows
             )
             changed = changed or upserted
 
@@ -235,14 +236,14 @@ class TimeSeriesSource(ABC):
         """Return the stored rows in ``[start, end)`` (never past the cutoff)."""
         if self.horizon_cutoff is not None:
             end = min(end, self.horizon_cutoff)
-        return await self.hass.async_add_executor_job(
-            self.storage.load_series, self.spec, start, end
+        return await async_add_loop_friendly_job(
+            self.hass, self.storage.load_series, self.spec, start, end
         )
 
     async def async_prune(self, before: datetime) -> int:
         """Delete rows (and remembered holes) older than ``before``."""
-        deleted = await self.hass.async_add_executor_job(
-            self.storage.prune_series, self.spec, before
+        deleted = await async_add_loop_friendly_job(
+            self.hass, self.storage.prune_series, self.spec, before
         )
         state = await self._async_state()
         state.prune(before)
@@ -254,20 +255,28 @@ class TimeSeriesSource(ABC):
     # ------------------------------------------------------------------
 
     async def _stored(self, start: datetime, end: datetime) -> list[datetime]:
-        return await self.hass.async_add_executor_job(
-            self.storage.series_timestamps, self.spec, start, end, self.keys()
+        return await async_add_loop_friendly_job(
+            self.hass,
+            self.storage.series_timestamps,
+            self.spec,
+            start,
+            end,
+            self.keys(),
         )
 
     async def _async_state(self) -> SourceState:
         if self._state is None:
-            stored = await self.hass.async_add_executor_job(
-                self.storage.load_source_state, self.spec.name
+            stored = await async_add_loop_friendly_job(
+                self.hass, self.storage.load_source_state, self.spec.name
             )
             self._state = SourceState.from_json(stored)
         return self._state
 
     async def _async_save_state(self) -> None:
         if self._state is not None:
-            await self.hass.async_add_executor_job(
-                self.storage.save_source_state, self.spec.name, self._state.to_json()
+            await async_add_loop_friendly_job(
+                self.hass,
+                self.storage.save_source_state,
+                self.spec.name,
+                self._state.to_json(),
             )

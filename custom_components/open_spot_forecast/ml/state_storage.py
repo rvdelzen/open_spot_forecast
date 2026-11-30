@@ -14,7 +14,7 @@ import json
 import logging
 from typing import Any
 
-from .loop_friendly import loop_friendly
+from .loop_friendly import async_add_loop_friendly_job, loop_friendly
 from .price_storage import read_days, write_changed_days
 from .storage_base import StorageMixinBase
 
@@ -214,7 +214,7 @@ class LearningStateStorageMixin(StorageMixinBase):
     async def async_save_all(self, data: dict[str, Any]) -> bool:
         """Async wrapper for save_all. Returns True on success."""
         try:
-            await self.hass.async_add_executor_job(self.save_all, data)
+            await async_add_loop_friendly_job(self.hass, self.save_all, data)
             return True
         except Exception as err:
             _LOGGER.error("Failed to save learning data: %s", err)
@@ -321,4 +321,4 @@ class LearningStateStorageMixin(StorageMixinBase):
 
     async def async_load_all(self) -> dict[str, Any] | None:
         """Async wrapper for load_all."""
-        return await self.hass.async_add_executor_job(self.load_all)
+        return await async_add_loop_friendly_job(self.hass, self.load_all)

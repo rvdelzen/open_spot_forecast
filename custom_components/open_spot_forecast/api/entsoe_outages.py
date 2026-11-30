@@ -47,6 +47,7 @@ from homeassistant.core import HomeAssistant
 
 from ..attribution import ENTSOE_OUTAGE_ATTRIBUTION
 from ..const import ENTSOE_OUTAGE_BORDERS
+from ..ml.loop_friendly import async_add_loop_friendly_job
 from ..ml.outages import (
     KIND_PRODUCTION,
     KIND_TRANSMISSION,
@@ -390,8 +391,8 @@ class EntsoeOutageSource(OutageSource):
                 self._warn("Outage documents unavailable (ENTSO-E)")
                 return None
             try:
-                response: OutageResponse = await self.hass.async_add_executor_job(
-                    parse_entsoe_outages, body
+                response: OutageResponse = await async_add_loop_friendly_job(
+                    self.hass, parse_entsoe_outages, body
                 )
             except ValueError as err:
                 self._warn("Unusable ENTSO-E outage response: %s", err)

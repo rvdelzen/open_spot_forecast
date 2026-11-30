@@ -28,6 +28,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from ..const import REGIONS
+from ..ml.loop_friendly import async_add_loop_friendly_job
 from ..time_slots import parse_utc
 
 if TYPE_CHECKING:
@@ -95,8 +96,8 @@ class OutageSource(ABC):
     async def _load_state(self) -> tuple[datetime, datetime, datetime] | None:
         if not self._state_loaded:
             self._state_loaded = True
-            stored = await self.hass.async_add_executor_job(
-                self.storage.load_source_state, self.state_name
+            stored = await async_add_loop_friendly_job(
+                self.hass, self.storage.load_source_state, self.state_name
             )
             try:
                 parts = [parse_utc(part) for part in json.loads(stored or "")]
@@ -108,7 +109,8 @@ class OutageSource(ABC):
 
     async def _save_state(self, state: tuple[datetime, datetime, datetime]) -> None:
         self._state = state
-        await self.hass.async_add_executor_job(
+        await async_add_loop_friendly_job(
+            self.hass,
             self.storage.save_source_state,
             self.state_name,
             json.dumps([moment.isoformat() for moment in state]),
@@ -146,8 +148,8 @@ class OutageSource(ABC):
                 self.failed_requests = 1
                 return changed
             if rows:
-                stored: bool = await self.hass.async_add_executor_job(
-                    self.storage.upsert_umm_rows, rows
+                stored: bool = await async_add_loop_friendly_job(
+                    self.hass, self.storage.upsert_umm_rows, rows
                 )
                 changed = changed or stored
         covered = (
@@ -166,14 +168,14 @@ class OutageSource(ABC):
 
     async def async_load(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         """Return the stored versions with their periods overlapping ``[start, end)``."""
-        return await self.hass.async_add_executor_job(
-            self.storage.load_umm_rows, start, end
+        return await async_add_loop_friendly_job(
+            self.hass, self.storage.load_umm_rows, start, end
         )
 
     async def async_prune(self, before: datetime) -> int:
         """Delete periods that ended before ``before`` and versions left without any."""
-        deleted: int = await self.hass.async_add_executor_job(
-            self.storage.prune_umm_rows, before
+        deleted: int = await async_add_loop_friendly_job(
+            self.hass, self.storage.prune_umm_rows, before
         )
         state = await self._load_state()
         if state is not None and state[0] < before < state[1]:

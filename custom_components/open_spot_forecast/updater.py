@@ -42,6 +42,7 @@ from .const import (
 )
 from .external_forecasts import async_record_external_forecasts
 from .history_updater import HistoryUpdaterMixin, neighbour_sources, outage_source
+from .ml.loop_friendly import async_add_loop_friendly_job
 from .ml.predictor import SpotPricePredictor
 from .ml.storage import LearningStorage
 from .price_series import carry_over_day_prices
@@ -417,7 +418,8 @@ class ForecastUpdater(HistoryUpdaterMixin):
                 len(all_known_prices),
                 known_data_end_time,
             )
-            generated = await self.hass.async_add_executor_job(
+            generated = await async_add_loop_friendly_job(
+                self.hass,
                 ml_predictor.predict,
                 weather_data,
                 all_known_prices,
@@ -432,8 +434,8 @@ class ForecastUpdater(HistoryUpdaterMixin):
             self.api_data["ml_predictions"] = ml_predictor.predictions
             _LOGGER.info("Generated %d ML predictions", len(ml_predictor.predictions))
             # The stored predictions changed: so may a slot's day-ahead one (#113)
-            await self.hass.async_add_executor_job(
-                ml_predictor.refresh_day_ahead_predictions
+            await async_add_loop_friendly_job(
+                self.hass, ml_predictor.refresh_day_ahead_predictions
             )
             # What the other forecasts show for the same slots, right now (#120)
             await async_record_external_forecasts(
@@ -651,7 +653,8 @@ class ForecastUpdater(HistoryUpdaterMixin):
             weather_now = self.sensor_reader.read_weather_sensors(
                 self.api_data["sensor_config"]
             )
-            await self.hass.async_add_executor_job(
+            await async_add_loop_friendly_job(
+                self.hass,
                 ml_predictor.storage.insert_weather_snapshot,
                 now_ts,
                 weather_now.get("temperature"),
@@ -696,7 +699,8 @@ class ForecastUpdater(HistoryUpdaterMixin):
             )
 
             # Feed actual price to learning loop
-            learning_did_update = await self.hass.async_add_executor_job(
+            learning_did_update = await async_add_loop_friendly_job(
+                self.hass,
                 ml_predictor.learn_from_actual_price,
                 learn_timestamp,
                 actual_price,

@@ -32,6 +32,7 @@ from .api.nordpool_umm import NordpoolUmmSource
 from .api.openmeteo_weather import OpenMeteoWeatherSource
 from .const import WEATHER_POINTS
 from .ml.gas_price import GAS_LOOKBACK_DAYS
+from .ml.loop_friendly import async_add_loop_friendly_job
 from .ml.outages import OUTAGE_SOURCE_ENTSOE, OUTAGE_SOURCE_UMM, outage_source_kind
 from .source_health import SourceHealth, async_refresh
 from .time_slots import local_midnight
@@ -166,8 +167,11 @@ class HistoryUpdaterMixin:
         added = 0
         for day, prices in sorted(days.items()):
             if day.isoformat() not in known:
-                await self.hass.async_add_executor_job(
-                    ml_predictor.record_training_prices, prices, day.isoformat()
+                await async_add_loop_friendly_job(
+                    self.hass,
+                    ml_predictor.record_training_prices,
+                    prices,
+                    day.isoformat(),
                 )
                 added += 1
         if added:
@@ -313,11 +317,11 @@ class HistoryUpdaterMixin:
                 dayahead = await self.history_prices.async_prune(cutoff)
             if ml_predictor is not None and self.nordpool is not None:
                 storage = ml_predictor.storage
-                weather = await self.hass.async_add_executor_job(
-                    storage.delete_old_weather, keep_days
+                weather = await async_add_loop_friendly_job(
+                    self.hass, storage.delete_old_weather, keep_days
                 )
-                prices = await self.hass.async_add_executor_job(
-                    storage.delete_old_prices, cutoff_day.isoformat()
+                prices = await async_add_loop_friendly_job(
+                    self.hass, storage.delete_old_prices, cutoff_day.isoformat()
                 )
                 prognoses = await self.nordpool.async_prune(cutoff)
             if self.weather is not None:
