@@ -14,6 +14,7 @@ import json
 import logging
 from typing import Any
 
+from .loop_friendly import loop_friendly
 from .price_storage import read_days, write_changed_days
 from .storage_base import StorageMixinBase
 
@@ -111,7 +112,7 @@ class LearningStateStorageMixin(StorageMixinBase):
         All inserts happen within a single transaction. If any part
         fails, the entire save is rolled back.
         """
-        with self._lock:
+        with loop_friendly(), self._lock:
             conn = self._ensure_conn()
             try:
                 # Error metrics

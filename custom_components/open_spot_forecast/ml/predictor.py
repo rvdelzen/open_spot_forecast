@@ -23,6 +23,7 @@ from .gas_price import GasPriceIndex
 from .intervals import IntervalMixin
 from .lead_time import LeadTimeMixin
 from .learning import LearningMixin
+from .loop_friendly import loop_friendly
 from .models import ModelMixin, create_price_model
 from .numpy_models import NumpyRandomForest
 from .outages import OutageIndex, outage_source_kind
@@ -177,7 +178,9 @@ class SpotPricePredictor(
             previous forecast is kept, minus its past slots (#277), and
             nothing is stored for self-learning again.
         """
-        with self._predict_lock:
+        # Training, prediction and storing run here, in an executor thread: keep
+        # the event loop responsive meanwhile (docs/loop_friendly_training.md)
+        with loop_friendly(), self._predict_lock:
             return self._predict(
                 weather_data,
                 historical_prices,
