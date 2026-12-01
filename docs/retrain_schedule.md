@@ -71,8 +71,14 @@ in that hour (hours 0, 6, 12 and 18 are already covered by the 6-hourly run;
 no extra listener with `every_run`). If Home Assistant is down in the
 retrain hour, the next night after it starts is the next chance (a missing
 model is trained at startup regardless). A candidate rejected by the
-promotion gate still moves `last_trained_at`, so it is retried at the next
-scheduled time, not on every run.
+promotion gate (the old model is kept) does **not** move `last_trained_at` with `daily`, `weekly` or `monthly`,
+neither in memory nor in `meta`, so `retrain_reason()` still says `scheduled`
+at the next retrain hour and the candidate is retried the next night; other
+runs only predict. An accepted candidate sets `last_trained_at` to the time
+training started. The exception is `every_run` (the default), which has no
+schedule: like main (#275) it marks a rejected candidate as trained too, so
+the same data is not retrained on every run, and new data triggers the next
+attempt.
 
 ## After upgrading
 

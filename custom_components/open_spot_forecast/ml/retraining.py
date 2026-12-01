@@ -242,22 +242,27 @@ class RetrainMixin(PredictorBase):
     def retrain(self) -> None:
         """Train the price model on the stored history.
 
-        ``last_trained_at`` is the time training *started*: data written while
-        training runs is newer than it and triggers the next retrain. It is
-        also set when the candidate was rejected and the live model kept
-        serving (#275), so a rejected candidate is not retried on every
-        forecast run; the next attempt is the next scheduled one. It is kept
-        in ``meta`` (``last_trained_at``) so the schedule survives a restart,
-        and a promoted model is saved by ``_train_models``.
+        ``last_trained_at`` is the time training *started* and is set only
+        when the candidate was promoted: data written while training runs is
+        newer than it and triggers the next retrain with ``every_run``. A
+        rejected candidate (the live model keeps serving, #275) leaves
+        ``last_trained_at``, in memory and in ``meta``, untouched, so the
+        next scheduled retrain hour retries it (the next night with
+        ``daily``). The default ``every_run`` interval has no such slot: it
+        still marks a rejected candidate as trained, so it is not retried on
+        every forecast run. ``last_trained_at`` is kept in ``meta`` so the
+        schedule survives a restart, and a promoted model is saved by
+        ``_train_models``.
         """
         started = dt_util.utcnow()
         previous = self.price_model
         self._train_models()
-        if self.is_trained:
+        promoted = self.is_trained and self.price_model is not previous
+        if promoted or (self.is_trained and self.retrain_schedule.every_run):
             self.last_trained_at = started
             try:
                 self.storage.save_meta_dict({"last_trained_at": started.isoformat()})
             except Exception as err:
                 _LOGGER.warning("Could not store the training time: %s", err)
-            if self.price_model is not previous:
-                self.save_model_file()
+        if promoted:
+            self.save_model_file()

@@ -32,6 +32,8 @@ from custom_components.open_spot_forecast.ml.promotion import (
     promotion_limit,
     rejection_reason,
 )
+from custom_components.open_spot_forecast.ml.retrain_schedule import RetrainSchedule
+from custom_components.open_spot_forecast.ml.retraining import REASON_SCHEDULED
 from custom_components.open_spot_forecast.ml.training_info import (
     REJECTION_META_KEYS,
 )
@@ -73,8 +75,12 @@ def make_predictor(
     """Return a factory of DK1 predictors sharing one database (a restart)."""
     created: list[SpotPricePredictor] = []
 
-    def make(days: int = 15) -> SpotPricePredictor:
-        predictor = SpotPricePredictor(_hass(tmp_path), "DK1")
+    def make(
+        days: int = 15, retrain_schedule: RetrainSchedule | None = None
+    ) -> SpotPricePredictor:
+        predictor = SpotPricePredictor(
+            _hass(tmp_path), "DK1", retrain_schedule=retrain_schedule
+        )
         predictor.price_model = NumpyGradientBoosting(
             n_estimators=10, min_samples_leaf=20
         )
@@ -292,6 +298,60 @@ def test_a_rejected_candidate_is_not_retrained_on_every_run(
     assert predictor.last_trained_at is not None
     assert predictor.last_trained_at >= first
     assert predictor.needs_retraining() is False
+
+
+def test_a_rejected_candidate_keeps_last_trained_at_until_the_next_night(
+    make_predictor: Callable[..., SpotPricePredictor],
+) -> None:
+    """With a schedule, rejection leaves the training time alone (#275)."""
+    predictor = make_predictor(retrain_schedule=RetrainSchedule("daily"))
+    _train(predictor)  # a live model for the gate to compare with
+    night = dt_util.now().replace(hour=3, minute=10, second=0, microsecond=0)
+    trained = (night - timedelta(days=1)).astimezone(dt_util.UTC)
+    predictor.last_trained_at = trained
+    predictor.storage.save_meta_dict({"last_trained_at": trained.isoformat()})
+    next_night = night + timedelta(days=1)
+
+    with patch.object(predictor, "store_daily_prices"):
+        # Rejected: the live model is kept and the training time is not moved
+        predictor.holdout_mae = TINY_MAE
+        live = predictor.price_model
+        predictor.retrain()
+        assert predictor.price_model is live
+        assert predictor.last_retrain_rejected_reason == REJECTED_WORSE_MAE
+        assert predictor.last_trained_at == trained
+        assert _meta(predictor)["last_trained_at"] == trained.isoformat()
+        # ... so the next retrain-hour run retries (and no other run trains)
+        assert predictor.retrain_reason(next_night) == REASON_SCHEDULED
+        assert predictor.retrain_reason(next_night.replace(hour=14)) is None
+
+        # Accepted: the training time moves, in memory and in meta
+        predictor.holdout_mae = None
+        predictor.retrain()
+    assert predictor.price_model is not live
+    assert predictor.last_trained_at is not None
+    assert predictor.last_trained_at > trained
+    assert _meta(predictor)["last_trained_at"] == predictor.last_trained_at.isoformat()
+
+
+def test_every_run_marks_a_rejected_candidate_as_trained(
+    make_predictor: Callable[..., SpotPricePredictor],
+) -> None:
+    """The default every_run has no slot to wait for: like main, it moves."""
+    predictor = make_predictor()
+    assert predictor.retrain_schedule.every_run
+    _train(predictor)
+    old = dt_util.utcnow() - timedelta(days=1)
+    predictor.last_trained_at = old
+    with patch.object(predictor, "store_daily_prices"):
+        predictor.holdout_mae = TINY_MAE
+        live = predictor.price_model
+        predictor.retrain()
+    assert predictor.price_model is live
+    assert predictor.last_retrain_rejected_reason == REJECTED_WORSE_MAE
+    assert predictor.last_trained_at is not None
+    assert predictor.last_trained_at > old
+    assert _meta(predictor)["last_trained_at"] == predictor.last_trained_at.isoformat()
 
 
 @pytest.mark.asyncio

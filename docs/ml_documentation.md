@@ -185,10 +185,12 @@ stage-1 models (`CrossBorderModels.snapshot()` / `restore()`). Training
 refits the bands and stage 1 before the candidate is scored, so all three
 models follow one decision. The live model keeps its holdout metrics and
 training duration in `meta`, `is_trained` stays true, and a WARNING logs the
-reason with both MAEs. `last_trained_at` still moves to the training's
-start, so a rejected candidate is not retried on every forecast run; the
-next scheduled retrain (or, in `every_run` mode, the next data change)
-tries again. Without a live model a failed training leaves the
+reason with both MAEs. With `daily`, `weekly` and `monthly`
+`last_trained_at` does not move (in memory or in `meta`), so the next scheduled retrain hour (the next night with `daily`)
+tries again and no other run trains. Only `every_run` (the default),
+which has no such slot, still moves it to the training's start, as main
+does, so the same data is not retrained on every run; new data triggers the
+next attempt. Without a live model a failed training leaves the
 predictor untrained (heuristic forecast) and clears the holdout metrics and
 durations, as before. Each rejection is stored in `meta`
 (`last_retrain_rejected_at`, `last_retrain_rejected_reason`,
