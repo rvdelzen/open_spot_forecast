@@ -164,10 +164,10 @@
     },
     "retrain_interval": {
       "options": {
-        "every_run": "Hver prognosekørsel (gammel adfærd)",
+        "every_run": "Hver prognosekørsel (standard)",
         "daily": "Dagligt",
         "weekly": "Ugentligt",
-        "monthly": "Månedligt (standard)"
+        "monthly": "Månedligt"
       }
     },
     "attribute_format": {

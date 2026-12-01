@@ -33,10 +33,16 @@ build (see [loop_friendly_training.md](loop_friendly_training.md)) are kept.
 
 ## Options
 
-| Option             | Values                                             | Default   |
-| ------------------ | -------------------------------------------------- | --------- |
-| `retrain_interval` | `every_run` (legacy), `daily`, `weekly`, `monthly` | `monthly` |
-| `retrain_hour`     | local hour 0–23                                    | `3`       |
+| Option             | Values                                    | Default     |
+| ------------------ | ----------------------------------------- | ----------- |
+| `retrain_interval` | `every_run`, `daily`, `weekly`, `monthly` | `every_run` |
+| `retrain_hour`     | local hour 0–23                           | `3`         |
+
+Why `every_run` is the default: it is the previous behaviour — exactly
+`needs_retraining()` on main (retrain when the model is missing or its inputs
+changed since `last_trained_at`) — so an upgrade changes nothing for existing
+installs. `daily`, `weekly` and `monthly` are opt-in, e.g. `monthly` to keep a
+month between trainings (`retrain_interval: monthly`).
 
 Both are in the options flow ("Configure") with English and Danish
 translations. Entries without them (all existing installs) use the defaults;
@@ -52,7 +58,7 @@ the entry (as every option does) but does not retrain.
    (`cross_border`, `training_days`, `near_term`, `outages`) or the
    cross-border zones differ from the running ones, so the file is rejected
    at load. A different region has its own file.
-2. **`every_run`**: retrain when `last_data_update > last_trained_at` (the
+2. **`every_run`** (default): retrain when `last_data_update > last_trained_at` (the
    old behaviour, at any hour).
 3. **`daily` / `weekly` / `monthly`**: train in the first run of the
    `retrain_hour` (local, Home Assistant's time zone) when `days` local
@@ -72,8 +78,9 @@ scheduled time, not on every run.
 
 The first start after the upgrade finds `is_trained` in the database but no
 model file, so it **trains once** (reason `no_model`), saves the model and
-`last_trained_at`, and from then on follows the schedule — the next
-scheduled retrain is 30 days later at 03:xx. Later restarts load the model
+`last_trained_at`, and from then on follows the schedule (with the default
+`every_run`: whenever the inputs changed; with `monthly`, 30 days later at
+03:xx). Later restarts load the model
 file and do not retrain.
 
 ## Diagnostics
@@ -85,6 +92,7 @@ with `every_run`).
 
 ## Not included
 
-A manual "retrain now" action: reload with `retrain_interval: every_run`
-once, or delete `.storage/open_spot_forecast_<region>_model.npz` and reload
-the entry (a missing model is trained at the next run).
+A manual "retrain now" action: delete
+`.storage/open_spot_forecast_<region>_model.npz` and reload the entry (a
+missing model is trained at the next run), or, with a scheduled interval, set
+`retrain_interval: every_run` once.

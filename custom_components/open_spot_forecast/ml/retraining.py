@@ -1,10 +1,11 @@
 """Retrain scheduling: decide when the price model must be retrained.
 
-Training runs on the configured schedule (``retrain_schedule.py``, default
-monthly at 03:xx local), or at once when there is no usable model. Every
-other forecast run predicts with the saved model (``model_storage.py``).
-With the legacy ``every_run`` interval the model is retrained when its
-training inputs change. ``last_data_update`` is the newest of two change
+Training runs on the configured schedule (``retrain_schedule.py``): by
+default (``every_run``, the previous behaviour) when the model is missing or
+its training inputs changed since ``last_trained_at``; with ``daily``,
+``weekly`` or ``monthly`` at 03:xx local, or at once when there is no usable
+model. Every other forecast run predicts with the saved model
+(``model_storage.py``). ``last_data_update`` is the newest of two change
 timestamps:
 
 * price history — today's stored prices were added or changed (a new day,
@@ -104,7 +105,7 @@ class RetrainMixin(PredictorBase):
           cross-border option): trained at once, at any hour.
         * ``scheduled`` — the schedule's local hour, and the last training is
           at least the interval old.
-        * ``data_changed`` — only with the legacy ``every_run`` interval:
+        * ``data_changed`` — only with the ``every_run`` interval (the default):
           training inputs changed since the last training.
 
         Args:

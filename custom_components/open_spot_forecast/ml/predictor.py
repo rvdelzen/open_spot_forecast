@@ -68,8 +68,8 @@ class SpotPricePredictor(
             training_days: Days of price history the model trains on (#24).
             cross_border: Use the two-stage cross-border model (#29), for a
                 region with ``NEIGHBOURS``.
-            retrain_schedule: When the model is retrained (default: monthly
-                at 03:00 local, see ``retrain_schedule.py``).
+            retrain_schedule: When the model is retrained (default: every_run,
+                the previous behaviour; see ``retrain_schedule.py``).
         """
         self.hass = hass
         self.region = region

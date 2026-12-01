@@ -5,7 +5,7 @@ Home Assistant Green); predicting with a saved model takes a second. So the
 model is trained on a schedule, at night, and every other run predicts with
 the saved model (``docs/retrain_schedule.md``):
 
-* ``every_run`` — the legacy behaviour: retrain whenever the training inputs
+* ``every_run`` — the default and the previous behaviour: retrain whenever the training inputs
   changed (``RetrainMixin.last_data_update``), at any hour.
 * ``daily`` / ``weekly`` / ``monthly`` — retrain in the ``hour`` (local
   time) of the first day on which at least 1 / 7 / 30 calendar days have

@@ -45,10 +45,17 @@ def local(day: int, hour: int, minute: int = 10, month: int = 9) -> datetime:
 # --- RetrainSchedule ---------------------------------------------------------
 
 
-def test_defaults_are_monthly_at_three() -> None:
+def test_defaults_are_every_run_at_three() -> None:
     schedule = RetrainSchedule.from_options({}, {})
-    assert (schedule.interval, schedule.hour) == ("monthly", 3)
-    assert (DEFAULT_RETRAIN_INTERVAL, DEFAULT_RETRAIN_HOUR) == ("monthly", 3)
+    assert (schedule.interval, schedule.hour) == ("every_run", 3)
+    assert schedule.every_run
+    assert (DEFAULT_RETRAIN_INTERVAL, DEFAULT_RETRAIN_HOUR) == ("every_run", 3)
+
+
+def test_scheduled_intervals_are_opt_in() -> None:
+    for interval, days in (("daily", 1), ("weekly", 7), ("monthly", 30)):
+        schedule = RetrainSchedule.from_options({CONF_RETRAIN_INTERVAL: interval})
+        assert (schedule.interval, schedule.days) == (interval, days)
 
 
 def test_options_win_over_data_and_invalid_values_fall_back() -> None:
@@ -59,7 +66,7 @@ def test_options_win_over_data_and_invalid_values_fall_back() -> None:
     bad = RetrainSchedule.from_options(
         {CONF_RETRAIN_INTERVAL: "x", CONF_RETRAIN_HOUR: 99}
     )
-    assert (bad.interval, bad.hour) == ("monthly", 3)
+    assert (bad.interval, bad.hour) == ("every_run", 3)
     junk = RetrainSchedule.from_options({CONF_RETRAIN_HOUR: "abc"})
     assert junk.hour == 3
 
@@ -94,9 +101,10 @@ def test_only_the_retrain_hour_is_due() -> None:
 
 
 def test_never_trained_is_due_in_the_hour_and_every_run_is_never_due() -> None:
-    assert RetrainSchedule(hour=3).is_due(local(10, 3), None)
+    assert RetrainSchedule("monthly", hour=3).is_due(local(10, 3), None)
     legacy = RetrainSchedule(interval=RETRAIN_EVERY_RUN)
     assert legacy.every_run
+    assert RetrainSchedule().every_run  # the default
     assert not legacy.is_due(local(10, 3), None)
     assert legacy.next_retrain(local(10, 3), None) is None
 
@@ -150,7 +158,7 @@ def _trained(predictor: SpotPricePredictor, when: datetime) -> None:
 
 @pytest.fixture
 def predictor(tmp_path: Path) -> Iterator[SpotPricePredictor]:
-    predictor = _predictor(tmp_path)
+    predictor = _predictor(tmp_path, retrain_schedule=RetrainSchedule("monthly"))
     yield predictor
     predictor.storage.close()
 
@@ -446,14 +454,14 @@ def _options_flow(options: dict[str, Any] | None = None) -> Any:
 
 
 @pytest.mark.asyncio
-async def test_options_flow_defaults_are_monthly_at_three() -> None:
+async def test_options_flow_defaults_are_every_run_at_three() -> None:
     """An existing entry without the options sees (and gets) the defaults."""
     flow = _options_flow()
     await flow.async_step_init()
     schema = flow.async_show_form.call_args.kwargs["data_schema"].schema
     interval = next(k for k in schema if str(k) == CONF_RETRAIN_INTERVAL)
     hour = next(k for k in schema if str(k) == CONF_RETRAIN_HOUR)
-    assert interval.default() == "monthly"
+    assert interval.default() == "every_run"
     assert hour.default() == "3"
     assert schema[interval].config["options"] == list(RETRAIN_INTERVALS)
     assert "3" in schema[hour].config["options"]

@@ -369,8 +369,8 @@ async def test_tomorrow_prices_arrival_refreshes_forecast(tmp_path: Path) -> Non
             predictor_cls.call_args.args
         )
         assert cross_border is True
-        # ... and the default retrain schedule: monthly at 03:00 local
-        assert (schedule.interval, schedule.hour) == ("monthly", 3)
+        # ... and the default retrain schedule: every_run (03:00 local if scheduled)
+        assert (schedule.interval, schedule.hour) == ("every_run", 3)
 
         # The history backfill starts in the background at setup (#32)
         _hass_arg, backfill, name = entry.async_create_background_task.call_args.args

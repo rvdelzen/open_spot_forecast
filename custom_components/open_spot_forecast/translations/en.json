@@ -90,7 +90,7 @@
           "external_forecast_sensors": "External forecast sensors (recorded and scored next to the ML forecast)"
         },
         "data_description": {
-          "retrain_interval": "How often the price model is retrained, at the retrain hour. Every other forecast run (every 6 hours, new tomorrow prices, restarts) only predicts with the saved model. 'Every forecast run' is the old behaviour: retrain whenever the training data changed (about 100 s of CPU on a Home Assistant Green). The model is also retrained at once when there is no usable saved model or when the training window or cross-border option changed. Takes effect after the integration reloads.",
+          "retrain_interval": "How often the price model is retrained, at the retrain hour. Every other forecast run (every 6 hours, new tomorrow prices, restarts) only predicts with the saved model. 'Every forecast run' (the default) is the previous behaviour: retrain whenever the training data changed (about 100 s of CPU on a Home Assistant Green). The model is also retrained at once when there is no usable saved model or when the training window or cross-border option changed. Takes effect after the integration reloads.",
           "retrain_hour": "Local hour (0-23) of the scheduled retrain; the default 3 retrains at night. Takes effect after the integration reloads.",
           "entsoe_api_key": "Security token from the ENTSO-E Transparency Platform. Adds ENTSO-E's week-ahead load forecast to the model and is the price fallback when energy-charts.info has no prices. Stored in the config entry and never logged.",
           "surcharge": "Fixed amount in your currency per price unit, added to the price before VAT: total = (price + surcharge) × (1 + VAT). Applies to every price, Stromligning's included: its consumer price already contains the supplier's surcharge, so keep 0 there. Takes effect after the integration reloads.",
@@ -164,10 +164,10 @@
     },
     "retrain_interval": {
       "options": {
-        "every_run": "Every forecast run (legacy)",
+        "every_run": "Every forecast run (default)",
         "daily": "Daily",
         "weekly": "Weekly",
-        "monthly": "Monthly (default)"
+        "monthly": "Monthly"
       }
     },
     "attribute_format": {

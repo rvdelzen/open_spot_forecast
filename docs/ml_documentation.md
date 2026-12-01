@@ -73,7 +73,7 @@ so `_generate_predictions` predicts every slot of a forecast in one call.
 The price model is trained **on a schedule**, not on every forecast run
 (`ml/retraining.py`, `ml/retrain_schedule.py`; full description in
 [retrain_schedule.md](retrain_schedule.md)). The options `retrain_interval`
-(`every_run`, `daily`, `weekly`, `monthly`; default **monthly**) and
+(`every_run`, `daily`, `weekly`, `monthly`; default **every_run**) and
 `retrain_hour` (default **3**, local time) decide when. `predict` first
 stores today's known prices, then asks `retrain_reason()`:
 
@@ -83,12 +83,12 @@ stores today's known prices, then asks `retrain_reason()`:
   training. Trains at once, at any hour.
 - `scheduled` — it is the retrain hour and at least the interval's number
   of local calendar days have passed since `last_trained_at`.
-- `data_changed` — only with the legacy `every_run` interval: the training
+- `data_changed` — only with the `every_run` interval (the default): the training
   inputs changed after `last_trained_at` (below).
 - otherwise nothing: the forecast is predicted with the saved model and
   today's fresh features (prices, weather, prognoses, outages, gas price).
 
-Legacy `every_run` mode compares two UTC timestamps:
+`every_run` mode (the default) compares two UTC timestamps:
 
 - `last_data_update` — the newest of:
   - a price-history day being added or changed (tomorrow's prices arriving

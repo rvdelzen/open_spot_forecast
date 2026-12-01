@@ -173,7 +173,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             )
         )
 
-    # The scheduled retrain (default 03:10 local, monthly): a forecast run in
+    # The scheduled retrain (03:10 local by default; not with every_run): a forecast run in
     # the retrain hour that trains when the schedule says so. The 6-hourly
     # run already covers hours 0, 6, 12 and 18.
     if enable_ml and retrain_schedule.hour % 6 != 0 and not retrain_schedule.every_run:

@@ -80,8 +80,9 @@ TRAINING_DAYS_OPTIONS = [30, 60, 90, 120, 180]
 
 # Retrain schedule (docs/retrain_schedule.md): the price model is trained at
 # night, every RETRAIN_INTERVALS[interval] days; every other forecast run
-# predicts with the saved model. "every_run" is the legacy behaviour: retrain
-# whenever the training inputs changed.
+# predicts with the saved model. "every_run" (the default) is the previous
+# behaviour: retrain whenever the training inputs changed; the other intervals
+# are opt-in.
 CONF_RETRAIN_INTERVAL = "retrain_interval"
 CONF_RETRAIN_HOUR = "retrain_hour"
 RETRAIN_EVERY_RUN = "every_run"
@@ -91,7 +92,7 @@ RETRAIN_INTERVALS: dict[str, int | None] = {
     "weekly": 7,
     "monthly": 30,
 }
-DEFAULT_RETRAIN_INTERVAL = "monthly"
+DEFAULT_RETRAIN_INTERVAL = RETRAIN_EVERY_RUN
 DEFAULT_RETRAIN_HOUR = 3
 
 # Platforms
