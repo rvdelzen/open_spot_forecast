@@ -294,7 +294,9 @@ def test_the_saved_model_survives_a_restart_and_predicts_identically(
         first.gas_edges = np.array([1.0, 2.0])
         first.training_samples = 300
         first.save_model_file()
-        rows = np.random.default_rng(3).normal(size=(10, first.price_model.n_features))
+        n_features = first.price_model.n_features
+        assert n_features is not None
+        rows = np.random.default_rng(3).normal(size=(10, n_features))
         expected = first.price_model.predict(rows)
     finally:
         first.storage.close()
@@ -396,6 +398,7 @@ def test_a_trained_model_is_saved_with_its_training_time(tmp_path: Path) -> None
         assert predictor.price_model is not original
         assert predictor.storage.model_path.exists()
         meta = predictor.storage.load_all() or {}
+        assert predictor.last_trained_at is not None
         assert meta["last_trained_at"] == predictor.last_trained_at.isoformat()
     finally:
         predictor.storage.close()

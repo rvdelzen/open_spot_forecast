@@ -12,31 +12,31 @@ memory only.
 
 ## Where training and prediction happen
 
-| Step | Code | When |
-| --- | --- | --- |
-| Forecast run | `ForecastUpdater.update_forecasts` / `async_initial_fetch` / `check_tomorrow_prices` / `new_day` (`updater.py`) → executor job `SpotPricePredictor.predict` | 6-hourly, tomorrow prices, startup, new day |
-| Store known prices | `RetrainMixin.record_training_prices` (`ml/retraining.py`) | every run (cheap) |
-| **Decision** | `RetrainMixin.retrain_reason()` | every run |
-| **Training** | `RetrainMixin.retrain()` → `ModelMixin._train_models()` (`ml/models.py`): holdout copy, price model, near-term model, stage-1 models | only when the decision says so |
-| **Prediction** | `ModelMixin._generate_predictions()`: builds features with `build_feature_row()` from the fresh prices/weather/prognoses and walks the saved trees | every run |
-| Save learning state | `LearningStorage.save_all` (SQLite) | after every run |
-| Save model | `RetrainMixin.save_model_file()` → `ml/model_storage.py` (`.storage/open_spot_forecast_<region>_model.npz`) | after a promoted training |
-| Load model | `SpotPricePredictor._load_learning_data()` → `restore_saved_model()` | setup / restart |
+| Step                | Code                                                                                                                                                        | When                                        |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Forecast run        | `ForecastUpdater.update_forecasts` / `async_initial_fetch` / `check_tomorrow_prices` / `new_day` (`updater.py`) → executor job `SpotPricePredictor.predict` | 6-hourly, tomorrow prices, startup, new day |
+| Store known prices  | `RetrainMixin.record_training_prices` (`ml/retraining.py`)                                                                                                  | every run (cheap)                           |
+| **Decision**        | `RetrainMixin.retrain_reason()`                                                                                                                             | every run                                   |
+| **Training**        | `RetrainMixin.retrain()` → `ModelMixin._train_models()` (`ml/models.py`): holdout copy, price model, near-term model, stage-1 models                        | only when the decision says so              |
+| **Prediction**      | `ModelMixin._generate_predictions()`: builds features with `build_feature_row()` from the fresh prices/weather/prognoses and walks the saved trees          | every run                                   |
+| Save learning state | `LearningStorage.save_all` (SQLite)                                                                                                                         | after every run                             |
+| Save model          | `RetrainMixin.save_model_file()` → `ml/model_storage.py` (`.storage/open_spot_forecast_<region>_model.npz`)                                                 | after a promoted training                   |
+| Load model          | `SpotPricePredictor._load_learning_data()` → `restore_saved_model()`                                                                                        | setup / restart                             |
 
 Before this change nothing but `is_trained`, `training_samples` and the
 metrics was persisted, so the first forecast after every restart retrained.
 Prediction never needs training data: it needs the trees, the gas band edges
-(and the stage-1 models with the cross-border model) plus the *current*
+(and the stage-1 models with the cross-border model) plus the _current_
 feature rows, all of which are now restored from the model file. The
 `loop_friendly()` wrappers around `predict`, `save_all` and the sensor state
 build (see [loop_friendly_training.md](loop_friendly_training.md)) are kept.
 
 ## Options
 
-| Option | Values | Default |
-| --- | --- | --- |
+| Option             | Values                                             | Default   |
+| ------------------ | -------------------------------------------------- | --------- |
 | `retrain_interval` | `every_run` (legacy), `daily`, `weekly`, `monthly` | `monthly` |
-| `retrain_hour` | local hour 0–23 | `3` |
+| `retrain_hour`     | local hour 0–23                                    | `3`       |
 
 Both are in the options flow ("Configure") with English and Danish
 translations. Entries without them (all existing installs) use the defaults;
