@@ -35,14 +35,14 @@ asyncio loop runs six socketpair ping-pong connections (bursty, like HA), a
 per 1000 syscalls, "callback took X s"). Dev box (8 cores, glibc, Python 3.14);
 the Green is roughly 10× slower, so scale the absolute numbers up.
 
-| (3 runs each)                           | before (5 ms) | after (0.1 ms) |
-| --------------------------------------- | ------------- | -------------- |
-| loop round trip max                     | 106–896 ms    | 12–14 ms       |
-| loop freeze (gap between two events)    | 601–897 ms    | 75–102 ms      |
-| 10 ms tick lag max                      | 591–809 ms    | 64–82 ms       |
-| 1000-syscall callback, worst            | 3.0–4.1 s     | 0.05–0.08 s    |
-| 1000-syscall callback, during feature build, mean | 0.1–0.6 s | 0.05 s |
-| training + prediction wall time         | 2.6–3.0 s     | 2.5–2.6 s      |
+| (3 runs each)                                     | before (5 ms) | after (0.1 ms) |
+| ------------------------------------------------- | ------------- | -------------- |
+| loop round trip max                               | 106–896 ms    | 12–14 ms       |
+| loop freeze (gap between two events)              | 601–897 ms    | 75–102 ms      |
+| 10 ms tick lag max                                | 591–809 ms    | 64–82 ms       |
+| 1000-syscall callback, worst                      | 3.0–4.1 s     | 0.05–0.08 s    |
+| 1000-syscall callback, during feature build, mean | 0.1–0.6 s     | 0.05 s         |
+| training + prediction wall time                   | 2.6–3.0 s     | 2.5–2.6 s      |
 
 Where the time went (before), per function: `get_all_historical_prices`
 (building the 17k feature rows, 1.1 s) and the start of `_model_inputs` made
@@ -90,10 +90,9 @@ did not slow the fit here (0.8 s either way). If the loop is still starved on
 the Green after this change, measure again with `loop_starvation_bench.py` and
 `py-spy dump`, and consider running the fit in a separate process.
 
-The 16.6 s stall after the state write is outside OSF's code: it happens in the
-recorder/MQTT while the state with its large attributes is stored. The
-smaller the attributes (e.g. fewer hours in the compact format), the smaller it
-is.
+A separate ~17 s freeze after a forecast came from another integration
+(an InfluxDB regex run on the large `predictions` attribute), not from Open
+Spot Forecast's code. It is tracked separately and is not addressed here.
 
 ## Reproduce
 
