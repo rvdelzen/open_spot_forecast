@@ -14,3 +14,4 @@ file.
 | [Persistence](persistence.md)                           | SQLite storage schema and migrations     |
 | [Stromligning Integration](stromligning_integration.md) | Price-source priority                    |
 | [Using Existing Sensors](using_existing_sensors.md)     | Sensor wiring reference                  |
+| [Loop-Friendly Training](loop_friendly_training.md)     | GIL switch interval during heavy jobs    |

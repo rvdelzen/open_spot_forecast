@@ -22,7 +22,8 @@ the biggest gap between two consecutive completed round trips (the loop's
     python scripts/loop_starvation_bench.py --switch 0.0005 # try GIL interval
 
 Run it with HA's dependencies installed (the repo's ``requirements_test.txt``).
-It aborts when ``MemAvailable`` drops below ``--min-free-mb``.
+It aborts when ``MemAvailable`` drops below ``--min-free-mb``. Linux only: it
+reads ``/proc/meminfo``.
 """
 
 from __future__ import annotations
