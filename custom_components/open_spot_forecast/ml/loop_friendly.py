@@ -8,14 +8,22 @@ asks after every syscall: each ``send``/``recv``/``stat``/``read`` releases
 the GIL, and getting it back waits for the busy thread's interval to run
 out. A loop callback that makes a thousand syscalls then takes seconds
 instead of milliseconds (the "convoy effect"), which starves the whole of
-Home Assistant: on a Home Assistant Green one callback took 17.9 s during a
-retrain and the Zigbee watchdog fired. ``docs/loop_friendly_training.md``
-has the measurements.
+Home Assistant: on the development machine the loop's worst round trip
+during a retrain was 106-896 ms and the worst 1000-syscall callback took
+3.0-4.1 s (12-14 ms and 0.05-0.08 s with this module).
+``docs/loop_friendly_training.md`` has the measurements. A separate ~17 s
+freeze after a forecast has another cause (the InfluxDB integration's regex
+on the large ``predictions`` attribute, issue #304) and is not addressed
+here.
 
 ``loop_friendly()`` shortens the switch interval for the duration of a heavy
 job, so the loop waits at most ``LOOP_FRIENDLY_SWITCH_INTERVAL`` for the GIL
 after each syscall. It changes how the threads take turns, not what they
 compute, so results are identical; it costs the job nothing measurable.
+
+Limitation: the last job to exit restores the interval saved when the first
+one entered, even if other code changed the interval in the meantime.
+Nothing in Home Assistant does that today.
 """
 
 import logging

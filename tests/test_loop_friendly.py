@@ -10,10 +10,10 @@ import sys
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import numpy as np
 import pytest
@@ -26,6 +26,8 @@ from custom_components.open_spot_forecast.ml.loop_friendly import (
     loop_friendly,
 )
 from custom_components.open_spot_forecast.ml.predictor import SpotPricePredictor
+from custom_components.open_spot_forecast.price_output import PriceOutput
+from custom_components.open_spot_forecast.sensor import MLPredictionSensor
 
 
 @pytest.fixture(autouse=True)
@@ -230,4 +232,41 @@ def test_save_all_runs_with_the_short_interval(
 
     assert seen
     assert all(value == pytest.approx(LOOP_FRIENDLY_SWITCH_INTERVAL) for value in seen)
+    assert sys.getswitchinterval() == pytest.approx(0.005)
+
+
+def test_build_state_runs_with_the_short_interval() -> None:
+    """The forecast sensor builds its state and attributes loop-friendly."""
+    predictor = MagicMock()
+    predictor.predictions = []
+    sensor = MLPredictionSensor(
+        MagicMock(),
+        MagicMock(entry_id="test"),
+        {"ml_predictor": predictor, "tariffs": None},
+        "DKK",
+        PriceOutput(vat=0.25, surcharge=0.1, precision=4),
+        168,
+    )
+    now = datetime(2026, 9, 24, 8, 5, tzinfo=UTC)
+    seen: dict[str, float] = {}
+
+    def value(_now: datetime) -> float | None:
+        seen["value"] = sys.getswitchinterval()
+        return 1.0
+
+    def attributes(_now: datetime) -> dict[str, Any]:
+        seen["attributes"] = sys.getswitchinterval()
+        return {"predictions": []}
+
+    with (
+        patch.object(sensor, "_state_value", value),
+        patch.object(sensor, "_state_attributes", attributes),
+    ):
+        state = sensor._build_state(now)
+
+    assert state == (pytest.approx(1.0), {"predictions": []})
+    assert seen == {
+        "value": pytest.approx(LOOP_FRIENDLY_SWITCH_INTERVAL),
+        "attributes": pytest.approx(LOOP_FRIENDLY_SWITCH_INTERVAL),
+    }
     assert sys.getswitchinterval() == pytest.approx(0.005)

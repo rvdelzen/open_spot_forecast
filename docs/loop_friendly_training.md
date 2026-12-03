@@ -1,9 +1,17 @@
 # Loop-friendly training
 
-A retrain or a forecast run used to freeze Home Assistant's event loop for
-seconds (17.4 s measured on a Home Assistant Green; the Zigbee NCP watchdog
-failed). All OSF heavy work already runs in executor threads, so the loop was
-not blocked by OSF's own code: it was starved of the GIL.
+A retrain or a forecast run used to stall Home Assistant's event loop. On the
+development machine the loop's worst round trip during a retrain was
+106–896 ms, and a loop callback that makes 1000 syscalls took 3.0–4.1 s at
+worst. With this change they are 12–14 ms and 0.05–0.08 s
+([Measurements](#measurements)). All OSF heavy work already runs in executor
+threads, so the loop was not blocked by OSF's own code: it was starved of the
+GIL.
+
+A separate ~17 s freeze after a forecast, seen on a Home Assistant Green, has
+another cause and is not addressed here: see
+[#304](https://github.com/woopstar/open_spot_forecast/issues/304) and
+[what is not covered](#expected-effect-and-what-is-not-covered).
 
 ## Cause: the GIL switch interval ("convoy effect")
 
@@ -14,8 +22,8 @@ default). The event loop releases the GIL at every syscall (`send`, `recv`,
 a busy Python thread next to it, **every syscall of the loop costs up to 5 ms**.
 A loop callback that makes 1000 syscalls (an entity poll that reads files, an
 MQTT or websocket handler, …) takes seconds instead of milliseconds. HA's own
-debug output then names an unrelated callback ("took 17.898 s"), because
-the loop is what is starved, not the callback.
+debug output then names an unrelated callback as the slow one, because the
+loop is what is starved, not the callback.
 
 The phases that are pure Python (per-sample dict building, `build_feature_row`,
 `build_feature_vector`, the sensor's attribute build, the saves) cause it. The
@@ -65,7 +73,7 @@ It wraps the three executor jobs that spend seconds in Python:
 
 - `SpotPricePredictor.predict` (training, prediction, storing for self-learning),
 - `LearningStorage.save_all` (saving the learning data),
-- `PricePredictionSensor._build_state` (the week of forecast attributes).
+- `MLPredictionSensor._build_state` (the week of forecast attributes).
 
 Why not the alternatives: cooperative `time.sleep()` yields in the hot loops
 would slow training by the sleep and still leave the loop waiting up to the
@@ -78,8 +86,8 @@ training time.
 ## Expected effect, and what is not covered
 
 Per-syscall waits of the loop during a retrain go from up to 5 ms to about
-0.1 ms, so a callback that took 17.9 s should take well under a second, and
-the multi-second stalls should end. Single long C calls (a `fetchall`, one
+0.1 ms, so a 1000-syscall callback that took 3.0–4.1 s on the benchmark takes
+0.05–0.08 s, and the multi-second stalls should end. Single long C calls (a `fetchall`, one
 numpy call, a garbage collection) still hold the GIL until they return; on the
 benchmark the longest is 60–100 ms, so a few hundred ms on a Green.
 
@@ -91,8 +99,15 @@ the Green after this change, measure again with `loop_starvation_bench.py` and
 `py-spy dump`, and consider running the fit in a separate process.
 
 A separate ~17 s freeze after a forecast came from another integration
-(an InfluxDB regex run on the large `predictions` attribute), not from Open
-Spot Forecast's code. It is tracked separately and is not addressed here.
+(an InfluxDB regex run on the large `predictions` attribute), not from the
+GIL starvation described here. It is tracked in
+[#304](https://github.com/woopstar/open_spot_forecast/issues/304) and is not
+addressed by this change.
+
+`loop_friendly()` restores the interval it saved when the first job started.
+If other code changes the switch interval while a heavy job runs, that change
+is overwritten when the last job exits. Nothing in Home Assistant does that
+today.
 
 ## Reproduce
 
