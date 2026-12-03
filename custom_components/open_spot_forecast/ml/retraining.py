@@ -31,6 +31,7 @@ from .base import PredictorBase
 from .features import FEATURE_NAMES
 from .gbm import NumpyGradientBoosting
 from .model_storage import load_model_file, save_model_file
+from .models import create_price_model
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -101,8 +102,9 @@ class RetrainMixin(PredictorBase):
         """Return why the model must be trained on this run, or None to predict.
 
         * ``no_model`` — nothing trained or loaded (first install, a missing,
-          corrupt or mismatching model file, a changed training window or
-          cross-border option): trained at once, at any hour.
+          corrupt or mismatching model file, another integration or model
+          semantics version, changed hyperparameters, a changed training
+          window or cross-border option): trained at once, at any hour.
         * ``scheduled`` — the schedule's local hour, and the last training is
           at least the interval old.
         * ``data_changed`` — only with the ``every_run`` interval (the default):
@@ -137,6 +139,7 @@ class RetrainMixin(PredictorBase):
     def _model_file_header(self, trained_at: datetime) -> dict[str, Any]:
         """Return what a saved model must match to be used again."""
         return {
+            "integration_version": self.integration_version,
             "feature_names": list(FEATURE_NAMES),
             "model_options": self.model_options(),
             "trained_at": trained_at.isoformat(),
@@ -146,8 +149,13 @@ class RetrainMixin(PredictorBase):
             else {z: len(m.models) for z, m in self.cross_border.snapshot().items()},
         }
 
-    def save_model_file(self) -> None:
-        """Persist the live models next to the learning database (blocking)."""
+    def save_model_file(self) -> bool:
+        """Persist the live models next to the learning database (blocking).
+
+        Returns:
+            False if the file could not be written (logged); the previous
+            file, if any, is then still in place.
+        """
         stage1 = self.cross_border.snapshot() if self.cross_border else {}
         models: dict[str, NumpyGradientBoosting | None] = {
             "price": self.price_model,
@@ -165,6 +173,8 @@ class RetrainMixin(PredictorBase):
             )
         except Exception as err:
             _LOGGER.warning("Could not save the trained model: %s", err)
+            return False
+        return True
 
     def load_model_file(self, trained_at: datetime | None = None) -> bool:
         """Serve the saved models again after a restart (blocking).
@@ -174,22 +184,29 @@ class RetrainMixin(PredictorBase):
                 the file's own time.
 
         Returns:
-            True if the file matches the feature set, the model options and
-            the cross-border zones; the predictor is then trained and
-            predicts without a retrain. False leaves it untrained: the next
-            forecast run trains (reason ``no_model``).
+            True if the file matches the integration version, the feature
+            set, the model options, the cross-border zones and the current
+            hyperparameters; the predictor is then trained and predicts
+            without a retrain. False leaves it untrained: the next forecast
+            run trains (reason ``no_model``).
         """
         loaded = load_model_file(self.storage.model_path)
         if loaded is None:
             return False
         header, models, gas_edges = loaded
         price, near = models.get("price"), models.get("near")
+        # A retrain copies the live model's hyperparameters
+        # (``_candidate_model``), so a file trained with other ones than
+        # today's ``create_price_model()`` would keep them for good
+        params = create_price_model().get_params()
         if (
-            header.get("feature_names") != list(FEATURE_NAMES)
+            header.get("integration_version") != self.integration_version
+            or header.get("feature_names") != list(FEATURE_NAMES)
             or header.get("model_options") != self.model_options()
             or price is None
             or near is None
             or not price.trees
+            or any(m.get_params() != params for m in models.values() if m is not None)
         ):
             _LOGGER.info("Saved model does not match this setup, training a new one")
             return False
@@ -251,18 +268,21 @@ class RetrainMixin(PredictorBase):
         ``daily``). The default ``every_run`` interval has no such slot: it
         still marks a rejected candidate as trained, so it is not retried on
         every forecast run. ``last_trained_at`` is kept in ``meta`` so the
-        schedule survives a restart, and a promoted model is saved by
-        ``_train_models``.
+        schedule survives a restart. A promoted model is saved to the model
+        file first and its training time is written to ``meta`` only after
+        that: if the save fails, the file and ``meta`` still describe the
+        previous model, which a restart then loads with its own time.
         """
         started = dt_util.utcnow()
         previous = self.price_model
         self._train_models()
         promoted = self.is_trained and self.price_model is not previous
-        if promoted or (self.is_trained and self.retrain_schedule.every_run):
-            self.last_trained_at = started
-            try:
-                self.storage.save_meta_dict({"last_trained_at": started.isoformat()})
-            except Exception as err:
-                _LOGGER.warning("Could not store the training time: %s", err)
-        if promoted:
-            self.save_model_file()
+        if not promoted and not (self.is_trained and self.retrain_schedule.every_run):
+            return
+        self.last_trained_at = started
+        if promoted and not self.save_model_file():
+            return
+        try:
+            self.storage.save_meta_dict({"last_trained_at": started.isoformat()})
+        except Exception as err:
+            _LOGGER.warning("Could not store the training time: %s", err)

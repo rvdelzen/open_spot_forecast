@@ -27,6 +27,7 @@ from custom_components.open_spot_forecast.const import (
 )
 from custom_components.open_spot_forecast.ml.features import FEATURE_NAMES
 from custom_components.open_spot_forecast.ml.gbm import NumpyGradientBoosting
+from custom_components.open_spot_forecast.ml.models import create_price_model
 from custom_components.open_spot_forecast.ml.predictor import SpotPricePredictor
 from custom_components.open_spot_forecast.ml.retrain_schedule import RetrainSchedule
 from custom_components.open_spot_forecast.ml.retraining import (
@@ -145,12 +146,14 @@ def _predictor(tmp_path: Path, **kwargs: Any) -> SpotPricePredictor:
 
 
 def _trained(predictor: SpotPricePredictor, when: datetime) -> None:
-    """Give the predictor a (tiny) fitted model trained at ``when``."""
+    """Give the predictor a fitted model trained at ``when``.
+
+    It has the production hyperparameters: a saved model with other ones is
+    not loaded again.
+    """
     rng = np.random.default_rng(1)
     X = rng.normal(size=(300, len(FEATURE_NAMES)))
-    predictor.price_model = NumpyGradientBoosting(
-        n_estimators=3, min_samples_leaf=5, max_depth=2
-    )
+    predictor.price_model = create_price_model()
     predictor.price_model.fit(X, X[:, 0])
     predictor.is_trained = True
     predictor.last_trained_at = when.astimezone(UTC)

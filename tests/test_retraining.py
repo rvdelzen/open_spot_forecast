@@ -351,7 +351,10 @@ async def test_tomorrow_prices_arrival_refreshes_forecast(tmp_path: Path) -> Non
 
     module = "custom_components.open_spot_forecast"
     with (
-        patch(f"{module}.async_get_integration", new=AsyncMock()),
+        patch(
+            f"{module}.async_get_integration",
+            new=AsyncMock(return_value=Mock(version="1.2.3")),
+        ),
         patch(f"{module}.SensorReader", return_value=reader),
         patch(
             f"{module}.SpotPricePredictor", return_value=ml_predictor
@@ -365,9 +368,11 @@ async def test_tomorrow_prices_arrival_refreshes_forecast(tmp_path: Path) -> Non
         assert await async_setup_entry(hass, entry) is True
         assert ml_predictor.predict.call_count == 1
         # An entry that never saved the option gets the cross-border model (#122)
-        _hass, _region, _tz, _days, cross_border, schedule = (
+        _hass, _region, _tz, _days, cross_border, schedule, version = (
             predictor_cls.call_args.args
         )
+        # The saved model is tied to the installed version
+        assert version == "1.2.3"
         assert cross_border is True
         # ... and the default retrain schedule: every_run (03:00 local if scheduled)
         assert (schedule.interval, schedule.hour) == ("every_run", 3)

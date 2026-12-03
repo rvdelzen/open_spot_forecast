@@ -52,6 +52,8 @@ class PredictorBase:
     training_samples: int
     last_trained_at: datetime | None
     retrain_schedule: RetrainSchedule
+    # The installed integration version, kept in the saved model's header
+    integration_version: str | None
     _prices_updated_at: datetime | None
     # Last successful training's holdout error (None before one)
     holdout_mae: float | None

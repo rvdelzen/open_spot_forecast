@@ -103,7 +103,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         cross_border = bool(entry.options.get(CONF_CROSS_BORDER, DEFAULT_CROSS_BORDER))
         ml_predictor = SpotPricePredictor(
-            hass, region, tz_name, training_days, cross_border, retrain_schedule
+            hass,
+            region,
+            tz_name,
+            training_days,
+            cross_border,
+            retrain_schedule,
+            str(integration.version) if integration.version else None,
         )
         # Load learning data asynchronously
         await ml_predictor._load_learning_data()

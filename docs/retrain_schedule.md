@@ -54,10 +54,12 @@ the entry (as every option does) but does not retrain.
 1. **No usable model → train now, at any hour** (`no_model`): `is_trained`
    false, no trees, or no `last_trained_at`. This covers a first install, a
    missing/corrupt model file, a different feature set (`FEATURE_NAMES`) or
-   file format, and model-changing options — the stored `model_options`
+   file format, another integration or model semantics version, changed
+   hyperparameters, and model-changing options — the stored `model_options`
    (`cross_border`, `training_days`, `near_term`, `outages`) or the
    cross-border zones differ from the running ones, so the file is rejected
-   at load. A different region has its own file.
+   at load (see [When a saved model is not used](#when-a-saved-model-is-not-used)).
+   A different region has its own file.
 2. **`every_run`** (default): retrain when `last_data_update > last_trained_at` (the
    old behaviour, at any hour).
 3. **`daily` / `weekly` / `monthly`**: train in the first run of the
@@ -80,14 +82,60 @@ schedule: like main (#275) it marks a rejected candidate as trained too, so
 the same data is not retrained on every run, and new data triggers the next
 attempt.
 
+## When a saved model is not used
+
+A saved model must mean the same to the code that loads it as to the code
+that trained it. `RetrainMixin.load_model_file()` therefore compares the
+file's header with the running integration, and a mismatch makes the file
+unusable: the next forecast run trains (`no_model`), at any hour, and the new
+model replaces the file. Three checks cover what the feature names and the
+model options do not:
+
+1. **Integration version.** The header stores the installed version
+   (`manifest.json`, read by Home Assistant's loader and passed to the
+   predictor at setup, so nothing reads the file in the event loop). Every
+   upgrade or downgrade to another release retrains once. A release that
+   changes how a feature is built, or a default, never serves the old trees.
+2. **`MODEL_SEMANTICS_VERSION`** (`ml/model_storage.py`). The manifest
+   version in the repository only changes in a release: the release workflow
+   writes the tag into the zip, and `main` keeps the previous value. An
+   install from `main`, a dev checkout and two commits between releases
+   therefore share one version, and check 1 sees no difference. The constant
+   covers that. **Bump it in every change that alters what the trees mean
+   without renaming a feature or changing the file layout**: how a feature
+   is built (gas band coding, the near-term lag input, NaN handling), which
+   rows are trained on, the target. `MODEL_FILE_VERSION` stays for the file
+   layout.
+3. **Hyperparameters.** Every model in the file must have the parameters of
+   `create_price_model()`. A retrain copies the live model's parameters
+   (`ModelMixin._candidate_model()`), so without this check a restored model
+   would hand the old `n_estimators`, learning rate or depth to every later
+   training, the near-term model included. The check works without a version
+   bump.
+
+Without a usable model the promotion gate accepts the first candidate
+unless it is not finite, as on a first install. A restored model keeps its
+holdout MAE (`meta`), so the gate applies to the first retrain after a
+restart.
+
+### A failed save
+
+The model file is written to `…_model.npz.tmp` and renamed. If the write or
+the rename fails, the temporary file is removed and the previous file stays.
+`last_trained_at` goes to `meta` only after the model file is saved. After a
+failed save the new model serves until the restart (in memory, with its own
+training time); the restart then loads the previous file with the previous
+`last_trained_at`, never an old model with a new time.
+
 ## After upgrading
 
-The first start after the upgrade finds `is_trained` in the database but no
-model file, so it **trains once** (reason `no_model`), saves the model and
-`last_trained_at`, and from then on follows the schedule (with the default
-`every_run`: whenever the inputs changed; with `monthly`, 30 days later at
-03:xx). Later restarts load the model
-file and do not retrain.
+The first start after the upgrade to this version finds `is_trained` in the
+database but no model file, so it **trains once** (reason `no_model`), saves
+the model and `last_trained_at`, and from then on follows the schedule (with
+the default `every_run`: whenever the inputs changed; with `monthly`, 30 days
+later at 03:xx). Later restarts load the model file and do not retrain. Every
+later upgrade to another release also trains once at its first forecast run
+(check 1 above); before this change every restart did.
 
 ## Diagnostics
 

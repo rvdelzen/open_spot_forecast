@@ -58,6 +58,7 @@ class SpotPricePredictor(
         training_days: int = DEFAULT_TRAINING_DAYS,
         cross_border: bool = False,
         retrain_schedule: RetrainSchedule | None = None,
+        integration_version: str | None = None,
     ):
         """Initialize the predictor.
 
@@ -70,6 +71,8 @@ class SpotPricePredictor(
                 region with ``NEIGHBOURS``.
             retrain_schedule: When the model is retrained (default: every_run,
                 the previous behaviour; see ``retrain_schedule.py``).
+            integration_version: The installed version (the manifest's). A
+                model saved by another version is retrained, not loaded.
         """
         self.hass = hass
         self.region = region
@@ -106,6 +109,7 @@ class SpotPricePredictor(
         # changed after last_trained_at
         self.last_trained_at: datetime | None = None
         self.retrain_schedule = retrain_schedule or RetrainSchedule()
+        self.integration_version = integration_version
         self._prices_updated_at: datetime | None = None
 
         # Holdout error of the last successful training (see

@@ -9,13 +9,15 @@ executes code):
   (``NumpyGradientBoosting``: hyperparameters, base prediction and the trees'
   node arrays),
 * the gas price band edges,
-* a JSON header with the format version, the feature names, the model
-  options (``TrainingInfoMixin.model_options``), the training time and the
-  training sample count.
+* a JSON header with the format version, the semantics version
+  (``MODEL_SEMANTICS_VERSION``), the integration version, the feature names,
+  the model options (``TrainingInfoMixin.model_options``), the training time
+  and the training sample count.
 
 A file whose header does not match the running code or options is unusable:
 the caller trains a new model. The file is written to a temporary name and
-renamed, so a crash never leaves a half-written model.
+renamed, so a crash never leaves a half-written model; a failed write removes
+the temporary file.
 """
 
 import json
@@ -32,6 +34,16 @@ _LOGGER = logging.getLogger(__name__)
 
 # Bump when the layout changes: older files are then retrained, not loaded
 MODEL_FILE_VERSION = 1
+
+# What the saved trees mean. Bump in every change that alters the model's
+# inputs, target or training without renaming a feature or changing the
+# layout: how a feature is built (gas band coding, the near-term lag input,
+# NaN handling), which rows are trained on, the target. Files with another
+# value are retrained, not loaded. The integration version in the header
+# does the same for a release; this constant also covers installs from
+# main, whose manifest version only changes in a release
+# (docs/retrain_schedule.md).
+MODEL_SEMANTICS_VERSION = 1
 
 _TREE_FIELDS = ("feature", "threshold", "default_left", "left", "right", "value")
 
@@ -107,7 +119,7 @@ def save_model_file(
     Args:
         path: The ``.npz`` file.
         header: JSON-ready facts (feature names, model options, trained_at, …);
-            the format version and the models' scalars are added.
+            the format and semantics versions and the models' scalars are added.
         models: Named models; ``None`` (an unfitted stage-1 fold) is kept as such.
         gas_edges: The gas price band edges of the training.
     """
@@ -120,12 +132,21 @@ def save_model_file(
         prefix = f"m{index}"
         entries[name] = {"prefix": prefix, **model_header(model)}
         arrays.update(model_to_arrays(prefix, model))
-    full = {**header, "version": MODEL_FILE_VERSION, "models": entries}
+    full = {
+        **header,
+        "version": MODEL_FILE_VERSION,
+        "semantics_version": MODEL_SEMANTICS_VERSION,
+        "models": entries,
+    }
     arrays["header"] = np.array(json.dumps(full))
     temporary = path.with_name(path.name + ".tmp")
-    with open(temporary, "wb") as handle:
-        np.savez(handle, **arrays)
-    os.replace(temporary, path)
+    try:
+        with open(temporary, "wb") as handle:
+            np.savez(handle, **arrays)
+        os.replace(temporary, path)
+    finally:
+        # Gone after the rename; left behind only by a failed write
+        temporary.unlink(missing_ok=True)
 
 
 def load_model_file(
@@ -135,16 +156,21 @@ def load_model_file(
 
     Returns:
         ``(header, models, gas_edges)``, or None when the file is missing,
-        corrupt or of another format version (logged).
+        corrupt or of another format or semantics version (logged).
     """
     if not path.exists():
         return None
     try:
         with np.load(path, allow_pickle=False) as arrays:
             header = json.loads(str(arrays["header"]))
-            if header.get("version") != MODEL_FILE_VERSION:
+            if (
+                header.get("version") != MODEL_FILE_VERSION
+                or header.get("semantics_version") != MODEL_SEMANTICS_VERSION
+            ):
                 _LOGGER.info(
-                    "Saved model has format %s, not used", header.get("version")
+                    "Saved model has format %s and semantics %s, not used",
+                    header.get("version"),
+                    header.get("semantics_version"),
                 )
                 return None
             models: dict[str, NumpyGradientBoosting | None] = {

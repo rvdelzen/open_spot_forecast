@@ -27,6 +27,7 @@ Every ML change must satisfy ALL of these invariants:
 - [ ] **Confidence score** — heuristic (< 5 samples) → learned (≥ 5 samples); floor respected
 - [ ] **Training vs prediction segmentation** — both phases use forecasts: stored Open-Meteo zone weather (archived for past days, #23) and Nordpool prognoses; `weather_history` only scores the local forecast
 - [ ] **Storage schema** — `predictions`, `error_metrics`, `bias_correction`, `price_history`, `weather_history`, `meta`; migrations versioned
+- [ ] **Saved model** — a change to how a feature is built, which rows are trained on or the target, without renaming a feature, bumps `MODEL_SEMANTICS_VERSION` (`ml/model_storage.py`), or installs keep predicting with trees trained the old way (`docs/retrain_schedule.md`)
 - [ ] **Float comparisons** — epsilon guard (`abs(x) > 1e-9`) in production, `pytest.approx()` in tests
 - [ ] **No blocking calls** — offload model training via `hass.async_add_executor_job()`
 

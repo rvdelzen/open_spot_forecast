@@ -60,7 +60,7 @@ The latest retrain whose candidate was not promoted (#275, see
 `last_retrain_rejected_mae`, the candidate's holdout MAE (deleted for an
 `error`, which has none). A promoted training leaves them, the next
 rejection replaces them, and they are restored at startup. The trained
-models themselves are not persisted.
+models themselves are not in the database: see [Saved model](#saved-model).
 
 `lead_time_accuracy`, `evaluation`, `external_forecasts`, `external_accuracy`, `external_slot_errors`, `interval_errors`, `entsoe_load`, `gas_prices`,
 `neighbour_prices`, `umm_messages` and `umm_periods` are created with `CREATE TABLE IF NOT EXISTS` on every startup, so existing databases gain them without
@@ -144,8 +144,30 @@ go through the same pair (#130).
 
 The trained models are not in SQLite: after each promoted training
 `.storage/open_spot_forecast_<region>_model.npz` is written (atomically,
-numeric arrays only, no pickle; `ml/model_storage.py`). `meta` keeps
-`last_trained_at`. See [retrain_schedule.md](retrain_schedule.md).
+numeric arrays only, no pickle; `ml/model_storage.py`). A failed write
+removes its temporary file (`…_model.npz.tmp`) and leaves the previous file
+in place. `meta` keeps `last_trained_at`; it is written after the model file,
+and not at all when that save failed, so the file and `meta` always describe
+the same model.
+
+The file's JSON header says what trained the model. The file is used only if
+all of it matches the running code and options; otherwise the next forecast
+run trains a new model (reason `no_model`):
+
+| Header field          | Must equal                                                         |
+| --------------------- | ------------------------------------------------------------------ |
+| `version`             | `MODEL_FILE_VERSION`, the file layout                              |
+| `semantics_version`   | `MODEL_SEMANTICS_VERSION`, what the features and the target mean   |
+| `integration_version` | the installed version (`manifest.json`)                            |
+| `feature_names`       | `FEATURE_NAMES`                                                    |
+| `model_options`       | `model_options()`: cross-border, training days, near-term, outages |
+| `stage1_folds`        | the cross-border zones and their fold count                        |
+| `models.*.params`     | the hyperparameters of `create_price_model()`                      |
+
+`trained_at` and `training_samples` are restored, not compared. A file from
+before `semantics_version` and `integration_version` existed has neither
+field and is retrained once. See
+[retrain_schedule.md](retrain_schedule.md#when-a-saved-model-is-not-used).
 
 ## Schema Migrations
 

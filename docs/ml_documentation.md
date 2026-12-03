@@ -78,9 +78,11 @@ The price model is trained **on a schedule**, not on every forecast run
 stores today's known prices, then asks `retrain_reason()`:
 
 - `no_model` — nothing trained or loaded: first install, no model file,
-  a corrupt file, a file that does not match the feature set or the model
-  options (training window, cross-border model), or a rejected first
-  training. Trains at once, at any hour.
+  a corrupt file, a file that does not match the integration version, the
+  model semantics version (`MODEL_SEMANTICS_VERSION`), the hyperparameters
+  of `create_price_model()`, the feature set or the model options (training
+  window, cross-border model), or a rejected first training. Trains at once,
+  at any hour.
 - `scheduled` — it is the retrain hour and at least the interval's number
   of local calendar days have passed since `last_trained_at`.
 - `data_changed` — only with the `every_run` interval (the default): the training
@@ -114,7 +116,14 @@ The trained trees, including the near-term model (#135), the gas band edges
 and the stage-1 models of the cross-border model, are saved after every
 promoted training in `.storage/open_spot_forecast_<region>_model.npz`
 (`ml/model_storage.py`: plain arrays, no pickle) and loaded at startup, so a
-restart predicts with them instead of retraining. The log line
+restart predicts with them instead of retraining. The file is only used by
+the code that trained it: after an upgrade, a change of
+`MODEL_SEMANTICS_VERSION` or changed hyperparameters the first forecast run
+trains a new model (see
+[retrain_schedule.md](retrain_schedule.md#when-a-saved-model-is-not-used)).
+`MODEL_SEMANTICS_VERSION` must be bumped in every change that alters how a
+feature is built, which rows are trained on or the target without renaming a
+feature. The log line
 `ML model trained in … s: holdout MAE=…` gives each training's duration
 (the holdout copy, the price model and the near-term model); it is INFO,
 so the latest duration is also kept in `meta` (`training_seconds`, and
@@ -173,10 +182,13 @@ gate therefore has a wide margin and only catches a clearly broken candidate
 ordinary drift. The floor (raw spot price excl. VAT, currency/kWh) keeps a
 tiny live MAE from rejecting every candidate. The constant and MAE checks
 need a live model and at least `PROMOTION_MIN_ROWS` (14 days × 96) training
-rows: the first training, the first after a restart (models are not
-persisted) and every training of a short history are accepted unless they
-are not finite. With a few days, each retrain moves the holdout to mostly
-new days and the MAEs say nothing about each other.
+rows: the first training, a training without a usable saved model (a missing,
+corrupt or mismatching model file, for example the first start after an
+upgrade) and every training of a short history are accepted unless they are
+not finite. With a few days, each retrain moves the holdout to mostly new
+days and the MAEs say nothing about each other. A restart restores the saved
+model and its `holdout_mae` (`meta`), so the gate also applies to the first
+training after a restart.
 
 A rejected or failed candidate rolls back to a `ModelSnapshot` taken before
 training: the price model, the near-term model, the gas price band edges
@@ -640,8 +652,8 @@ With the cross-border model, whose stage-1 fits dominate, the same fit adds
 about 1-2 s to 8-20 s (5-10 %). On a Raspberry Pi 4, 5-10 times slower,
 that is 5-10 s more per training. The lag lookup itself (`PriceLagIndex`,
 one dictionary of the stored prices) is built once per training and once
-per forecast. Nothing is stored: like the price model, the near-term model
-is refitted after a restart.
+per forecast. The lags are not stored. The near-term model is saved and
+restored with the price model (`ml/model_storage.py`).
 
 ## Data Sources
 

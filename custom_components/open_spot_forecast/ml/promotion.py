@@ -12,11 +12,13 @@ the live model's, from its own training. The two are scored on different
 rows (the newest 20 % moves with every retrain), so the gate has a wide
 margin: a candidate is rejected when its MAE exceeds
 ``max(previous * PROMOTION_MAE_FACTOR, previous + PROMOTION_MAE_FLOOR)``.
-Without a live model (the first training, or the first after a restart)
-the candidate is accepted unless its predictions are not finite. So is
-every candidate while the history is shorter than ``PROMOTION_MIN_ROWS``:
-with a few days, each retrain moves the holdout to mostly new days and the
-two MAEs say nothing about each other.
+Without a live model (the first training, or a start without a usable
+saved model: ``model_storage.py``) the candidate is accepted unless its
+predictions are not finite. So is every candidate while the history is
+shorter than ``PROMOTION_MIN_ROWS``: with a few days, each retrain moves the
+holdout to mostly new days and the two MAEs say nothing about each other.
+A restart restores the saved model and its holdout MAE (``meta``), so the
+gate also applies to the first training after a restart.
 """
 
 from __future__ import annotations

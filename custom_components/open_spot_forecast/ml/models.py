@@ -191,7 +191,8 @@ class ModelMixin(PredictorBase):
         """
         began = time.monotonic()
         snapshot = self._snapshot_models()
-        # The live model to keep; none after a restart or a failed first fit
+        # The live model to keep; none without a usable saved model at the
+        # start (retraining.py) or after a failed first fit
         had_model = self.is_trained and bool(self.price_model.trees)
         try:
             # Get ALL historical prices and features (multi-day training)

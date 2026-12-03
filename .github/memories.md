@@ -217,6 +217,15 @@ trained on twice and without its stored inputs. There is no hyperparameter optim
 month-long extrapolation and forecast worse than the defaults); old `hpo_*` meta keys
 (`OBSOLETE_HPO_META_KEYS`) are deleted at startup. Change the defaults only with a backtest.
 
+The trained models are saved in `.storage/open_spot_forecast_<region>_model.npz`
+(`ml/model_storage.py`) and loaded at startup (`RetrainMixin.load_model_file()`), so a restart
+does not retrain (`docs/retrain_schedule.md`). The file is used only if its header matches the
+installed integration version, `MODEL_SEMANTICS_VERSION`, `FEATURE_NAMES`, `model_options()`
+and the hyperparameters of `create_price_model()`. **Bump `MODEL_SEMANTICS_VERSION` in every
+change that alters how a feature is built, which rows are trained on or the target without
+renaming a feature**: the manifest version only changes in a release, so nothing else retrains
+an install from `main`.
+
 Pure helpers shared by training, prediction and the dev backtest — never inline them:
 `build_feature_row()` (the one definition of every feature), `build_feature_vector()`
 (model input row, column order `FEATURE_NAMES`) and `slot_time_features()` (per-slot time
